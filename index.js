@@ -6,6 +6,7 @@ import { PlayerManager } from 'ziplayer';
 import ffmpeg from 'ffmpeg-static';
 import { isRecoverableNetworkOrStreamError } from './src/networkShield.js';
 import { playTrackChecked, pausePlayerSafely } from './src/playResult.js';
+import { configureStreamLifetime } from './src/streamLifetime.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import {
  ensureYouTubeVisitorSession,
@@ -1440,6 +1441,9 @@ async function ensureVoiceSession({ guild, voiceChannel, textChannel, userId, in
  }
 
  try {
+  // ZiPlayer có TTL mặc định 5 phút cho luồng: nếu không nới, bài YouTube dài
+  // bị cắt ~5–6 phút như hết nhạc mà không có lỗi trong log.
+  if (!configureStreamLifetime(p)) console.warn('[luồng-nhạc] Không truy cập được StreamManager của ZiPlayer để bảo vệ bài dài.');
   configurePlayerAudio(p);
   setAudioEnhancement({
    preset: p.userdata?.soundPreset ?? 'hd',

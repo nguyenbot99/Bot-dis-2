@@ -3192,7 +3192,8 @@ async function handlePlayerComponent(i) {
  }
 
  // Trường hợp mở hộp thoại tùy chỉnh âm lượng (0% – 200%): phải gọi showModal trước khi defer.
- if (i.isStringSelectMenu() && i.customId === 'player_menu' && i.values[0] === 'custom_volume') {
+ if ((i.isStringSelectMenu() && i.customId === 'player_menu' && i.values[0] === 'custom_volume')
+  || (i.isButton() && i.customId === 'player_open_volume')) {
   if (!p) {
    await i.update(buildEndedPayload());
    schedulePanelAutoDelete(i.message, null, IDLE_PANEL_AUTO_DELETE_MS, i.channelId);
@@ -3207,7 +3208,8 @@ async function handlePlayerComponent(i) {
  }
 
  // Trường hợp xem hàng đợi từ menu (ai trong máy chủ cũng bấm xem được, hiển thị riêng tư).
- if (i.isStringSelectMenu() && i.customId === 'player_menu' && i.values[0] === 'view_queue') {
+ if ((i.isStringSelectMenu() && i.customId === 'player_menu' && i.values[0] === 'view_queue')
+  || (i.isButton() && i.customId === 'player_view_queue')) {
   if (!p) throw new Error('Chưa có phiên phát nhạc nào.');
   await i.reply({ embeds: [buildQueueEmbed(p, client.user)], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   schedulePanelUpdate(p);

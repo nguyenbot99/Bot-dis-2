@@ -1597,6 +1597,137 @@
       font-size: 0.77rem;
       color: var(--text-muted);
     }
+
+    /* Music desk • nút bấm nhiều lớp, tương phản tốt và có trạng thái điều khiển rõ ràng. */
+    :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn, .resync-btn,
+      .mute-icon-btn, .tab-btn, .remote-act-btn, .remote-primary-btn,
+      .lyrics-stage-mini-btn, .stage-ctrl-btn, #posterDownloadBtn, #posterCopyBtn) {
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn, .resync-btn,
+      .mute-icon-btn, .tab-btn, .remote-act-btn, .remote-primary-btn,
+      .lyrics-stage-mini-btn, .stage-ctrl-btn):focus-visible {
+      outline: 2px solid #a5f3fc;
+      outline-offset: 3px;
+      box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.17);
+    }
+
+    .actions-row { gap: 9px; }
+    .actions-row :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn) {
+      min-height: 44px;
+      border-radius: 14px;
+      line-height: 1.2;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.2);
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease, filter .18s ease;
+    }
+    .actions-row .listen-btn {
+      border-color: rgba(244, 114, 182, .7);
+      background: linear-gradient(115deg, #7048eb 0%, #a855f7 51%, #e347a0 100%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.26), 0 8px 24px rgba(139,92,246,.35);
+    }
+    .actions-row .listen-btn.active {
+      border-color: rgba(110, 231, 183, .68);
+      background: linear-gradient(110deg, #0d9488, #16a34a);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 8px 24px rgba(16,185,129,.25);
+    }
+    .actions-row .listen-btn.waiting {
+      border-color: rgba(165, 180, 252, .65);
+      background: linear-gradient(110deg, #4f46e5, #8b5cf6);
+    }
+    .actions-row :is(.stage-open-btn, .tool-btn, .open-link-btn) {
+      background: linear-gradient(145deg, rgba(255,255,255,.105), rgba(255,255,255,.035));
+      border: 1px solid rgba(216, 180, 254, .26);
+      color: #faf5ff;
+    }
+    .actions-row :is(.stage-open-btn, .tool-btn, .open-link-btn):hover {
+      border-color: rgba(244,114,182,.65);
+      background: linear-gradient(145deg, rgba(139,92,246,.25), rgba(236,72,153,.12));
+    }
+    .actions-row :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn):hover,
+    .remote-act-btn:hover, .remote-primary-btn:hover { transform: translateY(-2px); }
+    .actions-row :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn):active,
+    .remote-act-btn:active, .remote-primary-btn:active { transform: translateY(1px) scale(.98); }
+
+    .remote-card {
+      border-radius: 18px;
+      padding: 15px;
+      border-color: rgba(196,181,253,.17);
+      background: linear-gradient(150deg, rgba(139,92,246,.105), rgba(255,255,255,.035) 55%, rgba(236,72,153,.05));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .remote-card-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 1px 0 4px;
+      color: #e9d5ff;
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .065em;
+      text-transform: uppercase;
+    }
+    .remote-btn-grid { gap: 8px; }
+    .remote-act-btn {
+      min-height: 42px;
+      padding: 9px 7px;
+      border-radius: 12px;
+      border-color: rgba(216,180,254,.2);
+      background: linear-gradient(155deg, rgba(255,255,255,.105), rgba(255,255,255,.035));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 12px rgba(0,0,0,.12);
+      transition: transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+    .remote-act-btn:hover { background: rgba(139,92,246,.27); box-shadow: 0 8px 18px rgba(60,30,120,.24); }
+    .remote-act-btn.remote-transport {
+      background: linear-gradient(140deg, rgba(109,40,217,.24), rgba(236,72,153,.12));
+      border-color: rgba(196,181,253,.4);
+    }
+    .remote-act-btn.remote-play {
+      border-color: rgba(244,114,182,.6);
+      background: linear-gradient(115deg, #7048eb, #ae4db9);
+      box-shadow: 0 7px 18px rgba(139,92,246,.26);
+      color: white;
+    }
+    .remote-act-btn.remote-play.active {
+      border-color: rgba(110,231,183,.7);
+      background: linear-gradient(115deg, #0d9488, #16a34a);
+    }
+    .remote-act-btn.active:not(.remote-play) {
+      border-color: rgba(244,114,182,.75);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 5px 16px rgba(139,92,246,.2);
+    }
+    .remote-primary-btn {
+      min-height: 42px;
+      border-radius: 12px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 7px 18px rgba(139,92,246,.27);
+      transition: transform .16s ease, filter .16s ease;
+    }
+    .remote-primary-btn:hover { filter: brightness(1.12); }
+    .remote-chip-grid .remote-act-btn { min-height: 36px; padding: 7px 11px; border-radius: 999px; }
+    .tabs-bar .tab-btn { min-height: 40px; }
+    .tabs-bar .tab-btn.active {
+      background: linear-gradient(130deg, rgba(139,92,246,.38), rgba(236,72,153,.2));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.13);
+      color: #fff;
+    }
+    .tabs-bar .tab-btn:hover:not(.active) { background: rgba(139,92,246,.13); color: #f5f3ff; }
+    .resync-btn { min-height: 30px; border-color: rgba(103,232,249,.34); color: #cffafe; }
+    .mute-icon-btn { min-width: 36px; min-height: 36px; border-radius: 10px; background: rgba(139,92,246,.12); }
+    .mute-icon-btn:hover { background: rgba(139,92,246,.26); }
+    @media (max-width: 480px) {
+      .actions-row { justify-content: flex-start; }
+      .actions-row .listen-btn { flex: 1 1 100%; justify-content: center; }
+      .actions-row :is(.stage-open-btn, .tool-btn) { flex: 1 1 auto; justify-content: center; }
+      .remote-btn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .remote-input-row { flex-wrap: wrap; }
+      .remote-input-row .remote-input { flex: 1 1 130px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .actions-row :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn),
+      .remote-act-btn, .remote-primary-btn { transition: none; animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -3038,7 +3169,10 @@
         });
         const pauseBtn = document.getElementById("rmTogglePauseBtn");
         if (pauseBtn) {
-          pauseBtn.textContent = latestState?.status === "paused" ? "▶️ Tiếp tục" : "⏸️ Tạm dừng";
+          const paused = latestState?.status === "paused";
+          pauseBtn.textContent = paused ? "▶️ Tiếp tục" : "⏸️ Tạm dừng";
+          pauseBtn.classList.toggle("active", paused);
+          pauseBtn.setAttribute("aria-label", paused ? "Tiếp tục phát nhạc trong Discord" : "Tạm dừng phát nhạc trong Discord");
         }
         const volBadge = document.getElementById("rmBotVolBadge");
         if (volBadge) {
@@ -3705,6 +3839,10 @@
           // Cụm nút điều khiển phát nhạc
           const ctrlCard = document.createElement("div");
           ctrlCard.className = "remote-card";
+          const ctrlTitle = document.createElement("div");
+          ctrlTitle.className = "remote-card-title";
+          ctrlTitle.textContent = "✦  Bàn điều khiển nhạc";
+          ctrlCard.appendChild(ctrlTitle);
           const ctrlGrid = document.createElement("div");
           ctrlGrid.className = "remote-btn-grid";
           [
@@ -3717,7 +3855,9 @@
           ].forEach(function (cfg) {
             const b = document.createElement("button");
             b.type = "button";
-            b.className = "remote-act-btn";
+            b.className = "remote-act-btn" + (["previous", "toggle_pause", "skip"].includes(cfg[1]) ? " remote-transport" : "")
+              + (cfg[1] === "toggle_pause" ? " remote-play" : "");
+            b.setAttribute("aria-label", cfg[0].replace(/^[^ ]+ /, "") + " trong Discord");
             if (cfg[3]) b.id = cfg[3];
             b.textContent = cfg[0];
             b.addEventListener("click", function () { void sendRemoteAction(cfg[1], cfg[2]); });

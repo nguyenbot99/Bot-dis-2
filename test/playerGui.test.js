@@ -54,8 +54,17 @@ test('buildPlayerPayload generates valid Components V2 container with artwork, l
  assert.ok(/<t:\d+:R>/.test(raw), 'includes Discord live relative end timestamp while playing');
  assert.ok(raw.includes('player_menu'));
  assert.ok(raw.includes('player_pause'));
+ const rows = json.components.filter(c => c.type === 1);
+ assert.equal(rows.length, 3, 'hai hàng nút và một menu khám phá');
+ assert.deepEqual(rows[0].components.map(b => b.custom_id), ['player_prev', 'player_pause', 'player_skip', 'player_stop']);
+ assert.deepEqual(rows[1].components.map(b => b.custom_id), ['player_open_add', 'player_open_volume', 'player_view_queue', 'player_refresh']);
+ assert.equal(rows[0].components[0].disabled, true, 'không có bài trước thì khóa nút');
+ assert.equal(rows[0].components[1].label, 'Tạm dừng');
+ assert.equal(rows[0].components[3].style, 4, 'dừng nhạc là nút cảnh báo');
 
- const pausedRaw = JSON.stringify(buildPlayerPayload(samplePlayer, { paused: true }).components[0].toJSON());
+ const pausedJson = buildPlayerPayload(samplePlayer, { paused: true }).components[0].toJSON();
+ const pausedRaw = JSON.stringify(pausedJson);
+ assert.equal(pausedJson.components.find(c => c.type === 1).components[1].label, 'Tiếp tục');
  assert.ok(!/<t:\d+:R>/.test(pausedRaw), 'hides live countdown when paused');
 });
 

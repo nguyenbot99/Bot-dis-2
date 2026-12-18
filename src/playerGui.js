@@ -18,7 +18,7 @@ import {
 } from 'discord.js';
 import { AMBIENT_MODES, SOUND_PRESETS, VIBE_MODES } from './audioEnhancer.js';
 import { resolveHumanRequester } from './access.js';
-import { decoratePlayerButton } from './playerIcons.js';
+import { decoratePlayerButton, playerEmojiText } from './playerIcons.js';
 
 export const LOOP_LABELS = {
  off: 'Tắt lặp',
@@ -213,9 +213,10 @@ export function buildPlayerPayload(player, overrides = {}) {
 
  // Phần đầu khung: Tiêu đề bài hát, nghệ sĩ, thông số phát và nút mở bài gốc.
  const sleepLabel = player?.userdata?.sleepTimerLabel ? ` • 💤 **${player.userdata.sleepTimerLabel}**` : '';
- const titleLine = trackUrl ? `### 🎵 [**${title}**](${trackUrl})` : `### 🎵 **${title}**`;
- const metaLine = `👤 Nghệ sĩ: **${author}** • 📡 Nguồn: **${sourceName}** • 🎧 Chất âm: **${soundLabel}**${vibeBadge}${ambientBadge}`;
- const stateLine = `🔊 **${volume}%** • 🔁 **${LOOP_LABELS[loopMode] ?? LOOP_LABELS.off}** • ✨ Tự phát: **${autoPlay ? 'Bật' : 'Tắt'}** • 🌙 24/7: **${stay247 ? 'Bật' : 'Tắt'}** • 📌 Chờ: **${upcoming.length}**${sleepLabel}`;
+ const musicMark = playerEmojiText('music', '🎵');
+ const titleLine = trackUrl ? `### ${musicMark} [**${title}**](${trackUrl})` : `### ${musicMark} **${title}**`;
+ const metaLine = `Nghệ sĩ: **${author}** • Nguồn: **${sourceName}** • Chất âm: **${soundLabel}**${vibeBadge}${ambientBadge}`;
+ const stateLine = `${playerEmojiText('volume', '🔊')} **${volume}%** • ${playerEmojiText('repeat', '🔁')} **${LOOP_LABELS[loopMode] ?? LOOP_LABELS.off}** • ${playerEmojiText('sparkle', '✨')} Tự phát: **${autoPlay ? 'Bật' : 'Tắt'}** • ${playerEmojiText('clock', '🌙')} 24/7: **${stay247 ? 'Bật' : 'Tắt'}** • ${playerEmojiText('queue', '📌')} Chờ: **${upcoming.length}**${sleepLabel}`;
  const roomLine = [
   voiceChannelId ? `🎙️ Kênh: <#${voiceChannelId}>` : '🎙️ Kênh thoại đang kết nối',
   ownerId ? `👑 Điều khiển: <@${ownerId}>` : '👑 Điều khiển: Người gọi bài',
@@ -252,16 +253,18 @@ export function buildPlayerPayload(player, overrides = {}) {
  let statusBadge;
  if (voiceMuted) {
   statusBadge = muteReason === 'stage_suppress'
-   ? '🔇 **Đang bị khóa mic Sân khấu (Stage) — hãy mời bot lên phát biểu!**'
-   : `🔇 **Bot đang bị tắt mic máy chủ (Server Mute)${isPaused ? ' — đã tự tạm dừng' : ''}!**`;
+   ? `${playerEmojiText('alert', '🔇')} **Đang bị khóa mic Sân khấu (Stage) — hãy mời bot lên phát biểu!**`
+   : `${playerEmojiText('alert', '🔇')} **Bot đang bị tắt mic máy chủ (Server Mute)${isPaused ? ' — đã tự tạm dừng' : ''}!**`;
  } else if (isPaused) {
-  statusBadge = '⏸️ **Đang tạm dừng**';
+  statusBadge = `${playerEmojiText('pause', '⏸️')} **Đang tạm dừng**`;
  } else {
-  statusBadge = endUnix ? `▶️ **Đang phát nhạc** • ⏳ hết bài <t:${endUnix}:R>` : '▶️ **Đang phát nhạc**';
+  statusBadge = endUnix
+   ? `${playerEmojiText('resume', '▶️')} **Đang phát nhạc** • ${playerEmojiText('clock', '⏳')} hết bài <t:${endUnix}:R>`
+   : `${playerEmojiText('resume', '▶️')} **Đang phát nhạc**`;
  }
  const nextLine = upcoming.length > 0
-  ? `\n⏭️ Tiếp theo: **${cleanText(upcoming[0].title, 70)}** (\`${formatDuration(upcoming[0].duration)}\`)${upcoming.length > 1 ? ` *(+${upcoming.length - 1} bài chờ)*` : ''}`
-  : '\n-# 💡 Hàng đợi trống — chọn **Thêm bài hát mới** ở menu bên dưới hoặc gõ `/play`.';
+  ? `\n${playerEmojiText('skip', '⏭️')} Tiếp theo: **${cleanText(upcoming[0].title, 70)}** (\`${formatDuration(upcoming[0].duration)}\`)${upcoming.length > 1 ? ` *(+${upcoming.length - 1} bài chờ)*` : ''}`
+  : `\n-# ${playerEmojiText('info', '💡')} Hàng đợi trống — chạm **Thêm bài** bên dưới hoặc gõ \`/play\`.`;
 
  container.addTextDisplayComponents(
   new TextDisplayBuilder().setContent(`${statusBadge}\n\`${progressText}\`${nextLine}`),

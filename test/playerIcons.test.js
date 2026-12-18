@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { ButtonBuilder, ButtonStyle } from 'discord.js';
 import { decoratePlayerButton, PLAYER_ICON_NAMES, setPlayerIconIds, syncPlayerIcons } from '../src/playerIcons.js';
 
-test('11 icon thật là PNG 128x128, nhỏ hơn giới hạn 256 KiB của Discord', async () => {
+test('tất cả icon thật là PNG 128x128, nhỏ hơn giới hạn 256 KiB của Discord', async () => {
  for (const key of Object.keys(PLAYER_ICON_NAMES)) {
   const bytes = await readFile(new URL(`../assets/player-icons/${key}.png`, import.meta.url));
   assert.equal(bytes.subarray(1, 4).toString(), 'PNG');

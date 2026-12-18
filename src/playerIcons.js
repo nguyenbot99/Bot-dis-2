@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 // Emoji của ứng dụng (không cần slot emoji/quyền emoji của từng máy chủ).
-// Giữ tên cố định để bot tái sử dụng sau restart, không tải lên thêm 11 icon mỗi lần khởi động.
+// Giữ tên cố định để bot tái sử dụng sau restart, không tải lên thêm icon mỗi lần khởi động.
 export const PLAYER_ICON_NAMES = Object.freeze({
  prev: 'bd_prev_v1',
  pause: 'bd_pause_v1',
@@ -14,6 +14,16 @@ export const PLAYER_ICON_NAMES = Object.freeze({
  refresh: 'bd_refresh_v1',
  web: 'bd_web_v1',
  leave: 'bd_leave_v1',
+ success: 'bd_success_v1',
+ alert: 'bd_alert_v1',
+ info: 'bd_info_v1',
+ heart: 'bd_heart_v1',
+ clock: 'bd_clock_v1',
+ sparkle: 'bd_sparkle_v1',
+ mail: 'bd_mail_v1',
+ trash: 'bd_trash_v1',
+ music: 'bd_music_v1',
+ repeat: 'bd_repeat_v1',
 });
 
 let activeIcons = Object.create(null);
@@ -26,6 +36,11 @@ export function setPlayerIconIds(iconIds = {}) {
   if (typeof id === 'string' && /^\d{17,20}$/.test(id)) next[key] = { id, name };
  }
  activeIcons = next;
+}
+
+export function playerEmojiText(key, fallback = '') {
+ const emoji = activeIcons[key];
+ return emoji ? `<:${emoji.name}:${emoji.id}>` : fallback;
 }
 
 export function decoratePlayerButton(button, key, label, fallbackLabel = label) {
@@ -63,7 +78,7 @@ export async function syncPlayerIcons(application, { readIcon = readFile } = {})
    created++;
   } catch (error) {
    failed = String(error?.code ?? error?.name ?? 'upload');
-   // API bị giới hạn/từ chối: dừng để không bắn 11 request lỗi liên tục.
+   // API bị giới hạn/từ chối: dừng để không bắn nhiều request lỗi liên tục.
    break;
   }
  }

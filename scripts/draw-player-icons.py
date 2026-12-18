@@ -20,6 +20,17 @@ PALETTE = {
     'refresh': ((117, 226, 245), (98, 157, 255)),
     'web': ((114, 219, 249), (165, 131, 255)),
     'leave': ((255, 156, 156), (244, 123, 190)),
+    # Emoji dùng trong câu phản hồi của bot (không mượn emoji hệ điều hành).
+    'success': ((84, 234, 179), (31, 181, 147)),
+    'alert': ((255, 191, 99), (244, 112, 123)),
+    'info': ((102, 202, 252), (100, 120, 241)),
+    'heart': ((255, 135, 187), (235, 72, 134)),
+    'clock': ((139, 180, 255), (138, 113, 237)),
+    'sparkle': ((250, 194, 103), (249, 120, 191)),
+    'mail': ((119, 208, 255), (160, 126, 248)),
+    'trash': ((246, 159, 170), (227, 96, 130)),
+    'music': ((156, 124, 255), (240, 112, 190)),
+    'repeat': ((119, 210, 255), (104, 135, 241)),
 }
 
 
@@ -100,6 +111,47 @@ def create_icon(name):
         d.rounded_rectangle(coords((37, 39, 71, 90)), radius=5*S, outline=white, width=6*S)
         line(d, ((61, 64), (91, 64)), white, 8)
         polygon(d, ((78, 48), (95, 64), (78, 80)), white)
+    elif name == 'success':
+        d.ellipse(coords((37, 37, 91, 91)), outline=white, width=6*S)
+        line(d, ((48, 64), (59, 75), (82, 51)), white, 7)
+    elif name == 'alert':
+        polygon(d, ((64, 34), (98, 92), (30, 92)), white)
+        polygon(d, ((64, 46), (86, 85), (42, 85)), (223, 107, 105, 250))
+        d.rounded_rectangle(coords((61, 57, 67, 73)), radius=3*S, fill=white)
+        d.ellipse(coords((61, 78, 67, 84)), fill=white)
+    elif name == 'info':
+        d.ellipse(coords((37, 37, 91, 91)), outline=white, width=6*S)
+        d.ellipse(coords((60, 46, 68, 54)), fill=white)
+        line(d, ((64, 62), (64, 80)), white, 7)
+    elif name == 'heart':
+        d.ellipse(coords((35, 43, 66, 73)), fill=white)
+        d.ellipse(coords((62, 43, 93, 73)), fill=white)
+        polygon(d, ((35, 61), (93, 61), (64, 95)), white)
+    elif name == 'clock':
+        d.ellipse(coords((35, 35, 93, 93)), outline=white, width=7*S)
+        line(d, ((64, 45), (64, 66), (77, 74)), white, 7)
+    elif name == 'sparkle':
+        polygon(d, ((65, 29), (74, 55), (99, 64), (74, 73), (65, 99), (56, 73), (30, 64), (56, 55)), white)
+        d.ellipse(coords((90, 34, 97, 41)), fill=white)
+    elif name == 'mail':
+        d.rounded_rectangle(coords((31, 45, 97, 85)), radius=8*S, outline=white, width=6*S)
+        line(d, ((35, 49), (64, 72), (93, 49)), white, 6)
+    elif name == 'trash':
+        d.rounded_rectangle(coords((43, 46, 85, 92)), radius=6*S, outline=white, width=6*S)
+        line(d, ((37, 42), (91, 42)), white, 7)
+        line(d, ((55, 34), (73, 34)), white, 6)
+        line(d, ((56, 58), (56, 79)), white, 5)
+        line(d, ((72, 58), (72, 79)), white, 5)
+    elif name == 'music':
+        line(d, ((63, 43), (89, 37), (89, 75)), white, 8)
+        line(d, ((63, 43), (63, 82)), white, 8)
+        d.ellipse(coords((38, 74, 62, 91)), fill=white)
+        d.ellipse(coords((65, 67, 89, 84)), fill=white)
+    elif name == 'repeat':
+        line(d, ((39, 53), (75, 53)), white, 7)
+        polygon(d, ((75, 42), (94, 53), (75, 64)), white)
+        line(d, ((89, 77), (53, 77)), white, 7)
+        polygon(d, ((53, 66), (34, 77), (53, 88)), white)
 
     img.resize((SIZE, SIZE), Image.Resampling.LANCZOS).save(OUT / f'{name}.png', optimize=True)
 

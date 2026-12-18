@@ -8,6 +8,7 @@ import { isRecoverableNetworkOrStreamError } from './src/networkShield.js';
 import { playTrackChecked, pausePlayerSafely } from './src/playResult.js';
 import { configureStreamLifetime } from './src/streamLifetime.js';
 import { syncPlayerIcons } from './src/playerIcons.js';
+import { decorateBotReply } from './src/replyEmojis.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import {
  ensureYouTubeVisitorSession,
@@ -2681,9 +2682,10 @@ async function replyInteractionError(i, e) {
   return;
  }
  console.error('[lỗi-tương-tác]', i.commandName ?? i.customId, e?.name ?? 'Error', '-', String(e?.message ?? '').slice(0, 160));
- const content = KNOWN_ERROR_RE.test(e?.message ?? '') ? e.message : 'Nguồn nhạc hoặc kết nối gặp lỗi. Vui lòng thử lại sau.';
+ const rawContent = KNOWN_ERROR_RE.test(e?.message ?? '') ? e.message : 'Nguồn nhạc hoặc kết nối gặp lỗi. Vui lòng thử lại sau.';
+ const content = decorateBotReply(rawContent, { tone: 'alert' });
  if (!i.guild && (i.deferred || i.replied) && !i.isChatInputCommand()) {
-  await i.followUp({ content: `⚠️ ${content}`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
+  await i.followUp({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
   return;
  }
  if (i.deferred || i.replied) {
@@ -2746,7 +2748,7 @@ async function handleGifCommandOrContext(i) {
  }
 
  await i.editReply({
-  content: '🎞️ Đang **tự nhận diện độ phân giải & FPS tối đa** của video để kết xuất GIF siêu tốc...',
+  content: decorateBotReply('🎞️ Đang **tự nhận diện độ phân giải & FPS tối đa** của video để kết xuất GIF siêu tốc...'),
   allowedMentions: { parse: [] },
  }).catch(() => {});
 
@@ -2756,7 +2758,7 @@ async function handleGifCommandOrContext(i) {
   options,
   maxUploadBytes: resolveGuildGifUploadCap(i.guild),
   onQueued: pos => i.editReply({
-   content: `⏳ Đang xếp hàng tạo GIF (vị trí **#${pos}** — chống tràn RAM 512MB), vui lòng đợi vài giây...`,
+   content: decorateBotReply(`⏳ Đang xếp hàng tạo GIF (vị trí **#${pos}** — chống tràn RAM 512MB), vui lòng đợi vài giây...`),
    allowedMentions: { parse: [] },
   }),
  });
@@ -2769,7 +2771,7 @@ async function handleGifCommandOrContext(i) {
  });
 
  await i.editReply({
-  content: formatGifSummaryLine(res.meta),
+  content: decorateBotReply(formatGifSummaryLine(res.meta)),
   files: [res.attachment],
   components,
   allowedMentions: { parse: [] },
@@ -2837,7 +2839,7 @@ async function handleGifComponent(i) {
     },
    });
    await i.editReply({
-    content: formatGifSummaryLine(res.meta),
+    content: decorateBotReply(formatGifSummaryLine(res.meta)),
     attachments: [],
     files: [res.attachment],
     components: buildGifActionComponents({
@@ -2865,7 +2867,7 @@ async function handleGifComponent(i) {
     },
    });
    await i.editReply({
-    content: formatGifSummaryLine(res.meta),
+    content: decorateBotReply(formatGifSummaryLine(res.meta)),
     files: [res.attachment],
     components: buildGifActionComponents({
      token: res.session.token,
@@ -2888,13 +2890,13 @@ async function handleGifComponent(i) {
   try {
    if (Number(att.size) > MAX_DISCORD_GIF_BYTES) {
     await i.user.send({
-     content: `🎞️ **Bản lưu ảnh GIF Full HD của bạn đây!** *(Do file nặng >10MB từ Server Boost nên gửi link gốc chất lượng 100%)*:\n${att.url}`,
+     content: decorateBotReply(`🎞️ **Bản lưu ảnh GIF Full HD của bạn đây!** *(Do file nặng >10MB từ Server Boost nên gửi link gốc chất lượng 100%)*:\n${att.url}`),
      allowedMentions: { parse: [] },
     });
    } else {
     const buf = await videoToGifManager.downloadSmallGifBuffer(att.url);
     await i.user.send({
-     content: '🎞️ **Bản lưu ảnh GIF của bạn đây!** *(Chạm biểu tượng ⭐ ở góc trên ảnh để lưu vào kho GIF yêu thích của Discord nhé)*',
+     content: decorateBotReply('🎞️ **Bản lưu ảnh GIF của bạn đây!** *(Chạm biểu tượng ⭐ ở góc trên ảnh để lưu vào kho GIF yêu thích của Discord nhé)*'),
      files: [{ attachment: buf, name: 'bat-don.gif' }],
      allowedMentions: { parse: [] },
     });
@@ -2906,7 +2908,7 @@ async function handleGifComponent(i) {
    throw new Error('Không thể gửi ảnh GIF về hộp thư riêng lúc này.');
   }
   await i.editReply({
-   content: '📩 Đã gửi bản sao ảnh **GIF** về **Tin nhắn riêng (DM)** của bạn!',
+   content: decorateBotReply('📩 Đã gửi bản sao ảnh **GIF** về **Tin nhắn riêng (DM)** của bạn!'),
    allowedMentions: { parse: [] },
   });
   return true;
@@ -2916,7 +2918,7 @@ async function handleGifComponent(i) {
   const ownerOfGif = i.customId.slice('gif_del:'.length);
   if (i.user.id !== ownerOfGif && !isBotOwner(i.user.id)) {
    await i.reply({
-    content: '🔒 Chỉ người tạo ảnh GIF này hoặc **Chủ Bot** mới có thể xóa!',
+    content: decorateBotReply('🔒 Chỉ người tạo ảnh GIF này hoặc **Chủ Bot** mới có thể xóa!'),
     flags: MessageFlags.Ephemeral,
    });
    return true;
@@ -2948,7 +2950,7 @@ async function handlePlayerComponent(i) {
  if (i.isButton() && (i.customId.startsWith('chlock_unlock:') || i.customId.startsWith('chlock_lock:'))) {
   if (!isBotOwner(i.user.id)) {
    await i.reply({
-    content: '🔒 Chỉ **Chủ Bot** mới có quyền khóa hoặc mở khóa kênh này.',
+    content: decorateBotReply('🔒 Chỉ **Chủ Bot** mới có quyền khóa hoặc mở khóa kênh này.'),
     flags: MessageFlags.Ephemeral,
    });
    return;
@@ -2963,7 +2965,7 @@ async function handlePlayerComponent(i) {
     requesterId: i.user.id,
    });
    await i.editReply({
-    content: `🔓 Đã **mở khóa lại** kênh <#${targetChId}> về trạng thái bình thường!`,
+    content: decorateBotReply(`🔓 Đã **mở khóa lại** kênh <#${targetChId}> về trạng thái bình thường!`),
     components: [buildChannelLockButtons(targetChId, { locked: false })],
     allowedMentions: { parse: [] },
    });
@@ -2980,7 +2982,7 @@ async function handlePlayerComponent(i) {
     ? '\n> 💡 *Mẹo:* Bật **Cộng đồng (Community)** trong Cài đặt Server nếu muốn hiện nút xanh **[Theo dõi]** ở đáy kênh.'
     : '';
    await i.editReply({
-    content: `🔒 Đã **khóa lại** kênh <#${targetChId}> thành công!${note}`,
+    content: decorateBotReply(`🔒 Đã **khóa lại** kênh <#${targetChId}> thành công!${note}`),
     components: [buildChannelLockButtons(targetChId, { locked: true })],
     allowedMentions: { parse: [] },
    });
@@ -3013,7 +3015,7 @@ async function handlePlayerComponent(i) {
   });
   const pubNote = res.published ? ' *(đã tự động Xuất bản tới tất cả máy chủ đang Theo dõi)*' : '';
   await i.editReply({
-   content: `📢 Đã dùng Bot đăng thông báo lên kênh <#${targetChId}> thành công!${pubNote}`,
+   content: decorateBotReply(`📢 Đã dùng Bot đăng thông báo lên kênh <#${targetChId}> thành công!${pubNote}`),
    allowedMentions: { parse: [] },
   });
   return;
@@ -3023,7 +3025,7 @@ async function handlePlayerComponent(i) {
  if (i.isButton() && i.customId.startsWith('spamtag_stop:')) {
   if (!isBotOwner(i.user.id)) {
    await i.reply({
-    content: '🔒 Chỉ **Chủ Bot** mới có quyền tắt hoặc xóa đợt réo tên này.',
+    content: decorateBotReply('🔒 Chỉ **Chủ Bot** mới có quyền tắt hoặc xóa đợt réo tên này.'),
     flags: MessageFlags.Ephemeral,
    });
    return;
@@ -3037,7 +3039,7 @@ async function handlePlayerComponent(i) {
   const stopMsg = res.wasRunning
    ? `🛑 Đã **dừng réo ngay lập tức** (đã gửi **${res.sent}/${res.total}** tin) — bấm nút **🧹 Xóa sạch dấu vết** bất cứ lúc nào nếu muốn dọn kênh!`
    : '🛑 Đợt réo tên đã dừng từ trước.';
-  await i.followUp({ content: stopMsg, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
+  await i.followUp({ content: decorateBotReply(stopMsg), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
   return;
  }
 
@@ -3045,7 +3047,7 @@ async function handlePlayerComponent(i) {
  if (i.isButton() && i.customId.startsWith('spamtag_clean:')) {
   if (!isBotOwner(i.user.id)) {
    await i.reply({
-    content: '🔒 Chỉ **Chủ Bot** mới có quyền tắt hoặc xóa đợt réo tên này.',
+    content: decorateBotReply('🔒 Chỉ **Chủ Bot** mới có quyền tắt hoặc xóa đợt réo tên này.'),
     flags: MessageFlags.Ephemeral,
    });
    return;
@@ -3056,7 +3058,7 @@ async function handlePlayerComponent(i) {
    await i.deferUpdate();
    const res = await spamTagManager.stopAndCleanChannel(targetChId);
    await i.editReply({
-    content: `🧹 Đã **tắt réo & dọn sạch hoàn toàn ${res.deletedCount} tin nhắn** khỏi kênh <#${targetChId}>!`,
+    content: decorateBotReply(`🧹 Đã **tắt réo & dọn sạch hoàn toàn ${res.deletedCount} tin nhắn** khỏi kênh <#${targetChId}>!`),
     components: [],
     allowedMentions: { parse: [] },
    }).catch(() => {});
@@ -3065,7 +3067,7 @@ async function handlePlayerComponent(i) {
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   const res = await spamTagManager.stopAndCleanChannel(targetChId);
   await i.editReply({
-   content: `🧹 Đã **tắt réo & dọn sạch hoàn toàn ${res.deletedCount} tin nhắn** khỏi kênh chat!`,
+   content: decorateBotReply(`🧹 Đã **tắt réo & dọn sạch hoàn toàn ${res.deletedCount} tin nhắn** khỏi kênh chat!`),
    allowedMentions: { parse: [] },
   }).catch(() => {});
   return;
@@ -3094,7 +3096,7 @@ async function handlePlayerComponent(i) {
    }
    throw new Error('Không thể gửi ảnh về hộp thư riêng lúc này.');
   }
-  await i.editReply({ content: `📩 Đã lưu vĩnh viễn ảnh của **${info.displayName}** kèm file gốc vào **Tin nhắn riêng (DM)** của bạn!`, allowedMentions: { parse: [] } });
+  await i.editReply({ content: decorateBotReply(`📩 Đã lưu vĩnh viễn ảnh của **${info.displayName}** kèm file gốc vào **Tin nhắn riêng (DM)** của bạn!`), allowedMentions: { parse: [] } });
   return;
  }
 
@@ -3103,12 +3105,12 @@ async function handlePlayerComponent(i) {
   const res = await avatarGuard.unpinAndDelete(i.message?.id, i.channelId, i.user.id);
   if (!res.allowed) {
    await i.reply({
-    content: '🔒 Khung soi Avatar này đang bật **Chống xóa tự động** — chỉ **Chủ bot** mới có quyền gỡ bỏ!',
+    content: decorateBotReply('🔒 Khung soi Avatar này đang bật **Chống xóa tự động** — chỉ **Chủ bot** mới có quyền gỡ bỏ!'),
     flags: MessageFlags.Ephemeral,
    });
    return;
   }
-  await i.reply({ content: '🗑️ Đã gỡ bảo vệ chống xóa và thu hồi khung Avatar.', flags: MessageFlags.Ephemeral }).catch(() => {});
+  await i.reply({ content: decorateBotReply('🗑️ Đã gỡ bảo vệ chống xóa và thu hồi khung Avatar.'), flags: MessageFlags.Ephemeral }).catch(() => {});
   return;
  }
 
@@ -3122,7 +3124,7 @@ async function handlePlayerComponent(i) {
   try {
    await i.deferReply({ flags: MessageFlags.Ephemeral });
    if (busy) {
-    await i.editReply({ content: 'Đang xử lý thao tác khác, vui lòng thử lại.' });
+    await i.editReply({ content: decorateBotReply('Đang xử lý thao tác khác, vui lòng thử lại.') });
     return;
    }
    busy = true; ownsLock = true;
@@ -3138,7 +3140,7 @@ async function handlePlayerComponent(i) {
    const msg = restored.queued
     ? `✅ Đã nối thêm **${restored.addedCount} bài** từ **${saved.title}** vào hàng đợi!`
     : `▶️ Đã khôi phục **${restored.addedCount} bài** từ **${saved.title}** — bắt đầu phát: **${cleanText(restored.track.title, 80)}**!`;
-   await i.editReply({ content: msg, allowedMentions: { parse: [] } });
+   await i.editReply({ content: decorateBotReply(msg), allowedMentions: { parse: [] } });
   } finally {
    if (ownsLock) busy = false;
   }
@@ -3163,7 +3165,7 @@ async function handlePlayerComponent(i) {
   try {
    await i.deferUpdate();
    if (busy) {
-    await i.followUp({ content: 'Đang xử lý thao tác khác, vui lòng thử lại.', flags: MessageFlags.Ephemeral });
+    await i.followUp({ content: decorateBotReply('Đang xử lý thao tác khác, vui lòng thử lại.'), flags: MessageFlags.Ephemeral });
     return;
    }
    busy = true; ownsLock = true;
@@ -3181,7 +3183,7 @@ async function handlePlayerComponent(i) {
    const summary = insertedNext
     ? `⏭️ Đã chèn lên đầu hàng đợi: **${cleanText(track.title, 90)}**`
     : (queued ? `✅ Đã thêm vào hàng đợi: **${cleanText(track.title, 90)}**` : `▶️ Đang phát phiên bản đã chọn: **${cleanText(track.title, 90)}**`);
-   await i.editReply({ content: summary, embeds: [], components: [], allowedMentions: { parse: [] } });
+   await i.editReply({ content: decorateBotReply(summary), embeds: [], components: [], allowedMentions: { parse: [] } });
   } finally {
    if (ownsLock) busy = false;
   }
@@ -3251,7 +3253,7 @@ async function handlePlayerComponent(i) {
   const note = added
    ? `❤️ Đã lưu **${cleanText(savedItem.title, 85)}** vào **Tủ nhạc Yêu thích** của riêng bạn (**${total}/25** bài)!`
    : `💖 Bài **${cleanText(savedItem.title, 85)}** đã có sẵn trong Tủ nhạc Yêu thích của bạn (**${total}/25** bài) — đã đẩy lên đầu tủ!`;
-  await i.reply({ content: note, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  await i.reply({ content: decorateBotReply(note), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   return;
  }
 
@@ -3263,7 +3265,7 @@ async function handlePlayerComponent(i) {
   schedulePanelUpdate(p);
   await sendGrabDmToUser(i.user, cur, p, i.guild);
   await i.editReply({
-   content: `📩 Đã gửi thẻ bài hát **${cleanText(cur.title, 85)}** về **Tin nhắn riêng (DM)** của bạn!`,
+   content: decorateBotReply(`📩 Đã gửi thẻ bài hát **${cleanText(cur.title, 85)}** về **Tin nhắn riêng (DM)** của bạn!`),
    allowedMentions: { parse: [] },
   });
   return;
@@ -3290,7 +3292,7 @@ async function handlePlayerComponent(i) {
   }
   const now = Date.now();
   if (now - (refreshCooldown.get(i.guildId) ?? 0) < 2500) {
-   return void await i.reply({ content: 'Thanh tiến trình đang tự động chạy theo nhạc mỗi 5 giây.', flags: MessageFlags.Ephemeral });
+   return void await i.reply({ content: decorateBotReply('Thanh tiến trình đang tự động chạy theo nhạc mỗi 5 giây.'), flags: MessageFlags.Ephemeral });
   }
   refreshCooldown.set(i.guildId, now);
   if (p.userdata) p.userdata.panelMessage = i.message;
@@ -3304,7 +3306,7 @@ async function handlePlayerComponent(i) {
   let ownsLock = false;
   try {
    await i.deferReply({ flags: MessageFlags.Ephemeral });
-   if (busy) return void await i.editReply({ content: 'Đang xử lý thao tác khác, vui lòng thử lại.' });
+   if (busy) return void await i.editReply({ content: decorateBotReply('Đang xử lý thao tác khác, vui lòng thử lại.') });
    busy = true; ownsLock = true;
    const channel = await requireSameVoiceChannel(i.guild, i.user.id);
    assertMusicAccess('play', i.user.id, manager.get(i.guildId));
@@ -3319,7 +3321,7 @@ async function handlePlayerComponent(i) {
     ? `💿 Đã nạp **${addedCount}** bài từ **${cleanText(collectionName, 65)}** (${queued ? 'vào hàng đợi' : `đang phát **${cleanText(track.title, 65)}**`})!`
     : (queued ? `✅ Đã thêm vào hàng đợi: **${cleanText(track.title, 90)}**` : `▶️ Đang phát: **${cleanText(track.title, 90)}**`);
    await i.editReply({
-    content: modalNote,
+    content: decorateBotReply(modalNote),
     allowedMentions: { parse: [] },
    });
   } finally {
@@ -3334,7 +3336,7 @@ async function handlePlayerComponent(i) {
   try {
    await i.deferReply({ flags: MessageFlags.Ephemeral });
    if (!p) throw new Error('Chưa có phiên phát nhạc nào.');
-   if (busy) return void await i.editReply({ content: 'Đang xử lý thao tác khác, vui lòng thử lại.' });
+   if (busy) return void await i.editReply({ content: decorateBotReply('Đang xử lý thao tác khác, vui lòng thử lại.') });
    busy = true; ownsLock = true;
    await requireSameVoiceChannel(i.guild, i.user.id);
    assertMusicAccess('volume', i.user.id, p);
@@ -3344,7 +3346,7 @@ async function handlePlayerComponent(i) {
    nowPlayingHub.publish({ player: p, volume: target });
    schedulePanelUpdate(p, { volume: target });
    await i.editReply({
-    content: `🎚️ Đã tùy chỉnh âm lượng thành **${target}%** (áp dụng trực tiếp ngay trên bài đang phát).`,
+    content: decorateBotReply(`🎚️ Đã tùy chỉnh âm lượng thành **${target}%** (áp dụng trực tiếp ngay trên bài đang phát).`),
     allowedMentions: { parse: [] },
    });
   } finally {
@@ -3366,7 +3368,7 @@ async function handlePlayerComponent(i) {
  let ownsLock = false;
  try {
   if (busy) {
-   return void await i.reply({ content: 'Đang xử lý thao tác khác, vui lòng thử lại.', flags: MessageFlags.Ephemeral });
+   return void await i.reply({ content: decorateBotReply('Đang xử lý thao tác khác, vui lòng thử lại.'), flags: MessageFlags.Ephemeral });
   }
   busy = true; ownsLock = true;
   await requireSameVoiceChannel(i.guild, i.user.id);
@@ -3522,7 +3524,7 @@ async function handlePlayerComponent(i) {
      markPanelTouched(p);
      await i.update(buildPlayerPayload(p, { vibeMode: nextVibe }));
      await i.followUp({
-      content: `${vibeInfo.emoji} Đã chuyển Vibe bài hát sang **${vibeInfo.label}** (*${vibeInfo.description}*) — biến đổi trực tiếp ngay tại giây đang nghe!`,
+      content: decorateBotReply(`${vibeInfo.emoji} Đã chuyển Vibe bài hát sang **${vibeInfo.label}** (*${vibeInfo.description}*) — biến đổi trực tiếp ngay tại giây đang nghe!`),
       flags: MessageFlags.Ephemeral,
      }).catch(() => {});
      return;
@@ -3557,7 +3559,7 @@ async function handlePlayerComponent(i) {
      await i.update(buildPlayerPayload(p, { soundPreset: nextPreset }));
      const presetInfo = SOUND_PRESETS[nextPreset];
      await i.followUp({
-      content: `🎧 Đã chuyển ngay chất âm sang **${presetInfo.label}** (*${presetInfo.description}*) — áp dụng trực tiếp trên bài đang phát!`,
+      content: decorateBotReply(`🎧 Đã chuyển ngay chất âm sang **${presetInfo.label}** (*${presetInfo.description}*) — áp dụng trực tiếp trên bài đang phát!`),
       flags: MessageFlags.Ephemeral,
      }).catch(() => {});
      return;
@@ -3700,7 +3702,7 @@ async function handleDmRawPacket(packet) {
    }
    await client.rest.post(Routes.channelMessages(dmChannelId), {
     body: {
-     content: formatGifSummaryLine(res.meta),
+     content: decorateBotReply(formatGifSummaryLine(res.meta)),
      components: buildGifActionComponents({
       token: res.session.token,
       requesterId: authorId,
@@ -4187,7 +4189,7 @@ client.on(Events.InteractionCreate, async i => {
     const text = restored.queued
      ? `✅ Đã khôi phục & nối **${restored.addedCount} bài** từ **${extracted.title}** vào hàng đợi!`
      : `▶️ Đã khôi phục **${restored.addedCount} bài** từ **${extracted.title}** — đang phát: **${cleanText(restored.track.title, 80)}**!`;
-    await i.editReply({ content: text, allowedMentions: { parse: [] } });
+    await i.editReply({ content: decorateBotReply(text), allowedMentions: { parse: [] } });
     return;
    }
    const res = await enqueueAndPlay({
@@ -4203,7 +4205,7 @@ client.on(Events.InteractionCreate, async i => {
     : (res.queued
        ? `✅ Đã bắt từ tin nhắn & thêm vào hàng đợi: **${cleanText(res.track.title, 85)}**`
        : `▶️ Đang phát ngay từ tin nhắn: **${cleanText(res.track.title, 85)}**`);
-   await i.editReply({ content: summary, allowedMentions: { parse: [] } });
+   await i.editReply({ content: decorateBotReply(summary), allowedMentions: { parse: [] } });
   } catch (e) {
    await replyInteractionError(i, e);
   } finally {
@@ -4246,7 +4248,7 @@ client.on(Events.InteractionCreate, async i => {
  }
 
  if (!i.isChatInputCommand()) return;
- const reply = content => i.editReply({ content, allowedMentions: { parse: [] } });
+ const reply = content => i.editReply({ content: decorateBotReply(content), allowedMentions: { parse: [] } });
  let ownsLock = false;
  try {
   // Xem trước công khai; giới hạn một lượt đồng thời để bảo vệ RAM.
@@ -4515,7 +4517,7 @@ client.on(Events.InteractionCreate, async i => {
     ? `🔔 Đang réo <@${targetOptUser.id}> tổng cộng **${started.total} lần** *(cách nhau ${(started.stepMs / 1000).toFixed(1)}s)*.\n> 👇 Bấm nút bên dưới bất cứ lúc nào để **🛑 Dừng réo** hoặc **🧹 Xóa sạch dấu vết**:`
     : `✅ Đã réo <@${targetOptUser.id}> (**${started.total} lần**).\n> 👇 Bấm nút bên dưới nếu muốn **🧹 Xóa sạch dấu vết**:`;
    return await i.editReply({
-    content: statusText,
+    content: decorateBotReply(statusText),
     components: [ctrlRow],
     allowedMentions: { parse: [] },
    });

@@ -460,7 +460,7 @@ export function buildPlayerPayload(player, overrides = {}) {
     )
     .setButtonAccessory(
      decoratePlayerButton(
-      new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(webUrl), 'web', 'Mở Web',
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(webUrl), 'web', 'Web',
      ),
     ),
   );
@@ -498,7 +498,7 @@ export function buildIdle247Payload(
  if (webUrl) {
   buttonRow.addComponents(
    decoratePlayerButton(
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(webUrl), 'web', 'Mở Web',
+    new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(webUrl), 'web', 'Web',
    ),
   );
  }

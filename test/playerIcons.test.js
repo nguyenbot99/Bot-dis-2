@@ -23,7 +23,7 @@ test('nút dùng emoji ứng dụng thật; khi chưa có thì dùng ký hiệu 
   setPlayerIconIds({ pause: '123456789012345678' });
   const custom = decoratePlayerButton(new ButtonBuilder().setCustomId('player_pause').setStyle(ButtonStyle.Primary), 'pause', 'Tạm dừng', '❚❚  Tạm dừng').toJSON();
   assert.equal(custom.label, 'Tạm dừng');
-  assert.deepEqual(custom.emoji, { id: '123456789012345678', name: 'bd_pause_v1' });
+  assert.deepEqual(custom.emoji, { id: '123456789012345678', name: 'bd_pause_v2' });
  } finally { setPlayerIconIds(); }
 });
 

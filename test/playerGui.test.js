@@ -80,8 +80,8 @@ test('Discord buttons display custom application artwork after icons are uploade
   assert.equal(rows[0].components[1].label, 'Tạm dừng');
   assert.equal(rows[1].components[0].emoji.id, ids.add);
   assert.equal(rows[1].components[3].emoji.id, ids.refresh);
-  assert.ok(JSON.stringify(container).includes(`<:bd_music_v1:${ids.music}>`), 'khung nhạc có logo riêng');
-  assert.ok(JSON.stringify(container).includes(`<:bd_volume_v1:${ids.volume}>`), 'thông số dùng icon riêng');
+  assert.ok(JSON.stringify(container).includes(`<:bd_music_v2:${ids.music}>`), 'khung nhạc có logo riêng');
+  assert.ok(JSON.stringify(container).includes(`<:bd_volume_v2:${ids.volume}>`), 'thông số dùng icon riêng');
   const paused = buildPlayerPayload(samplePlayer, { paused: true }).components[0].toJSON();
   assert.equal(paused.components.find(c => c.type === 1).components[1].emoji.id, ids.resume);
   const idle = buildIdle247Payload(samplePlayer).components[0].toJSON();

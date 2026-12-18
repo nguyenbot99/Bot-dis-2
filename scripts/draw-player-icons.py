@@ -72,7 +72,7 @@ def create_icon(name):
     d = ImageDraw.Draw(img)
     d.rounded_rectangle(coords((17, 17, 111, 111)), radius=26*S,
                         outline=(255, 255, 255, 100), width=2*S)
-    d.arc(coords((29, 26, 105, 67)), 205, 320, fill=(255, 255, 255, 68), width=3*S)
+    # Không vẽ vệt phản quang mảnh trên đỉnh: thu nhỏ còn 20px trông như sợi tóc.
 
     white = (255, 255, 255, 250)
     if name in ('prev', 'skip'):

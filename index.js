@@ -9,6 +9,7 @@ import { playTrackChecked, pausePlayerSafely } from './src/playResult.js';
 import { configureStreamLifetime } from './src/streamLifetime.js';
 import { syncPlayerIcons } from './src/playerIcons.js';
 import { decorateBotReply } from './src/replyEmojis.js';
+import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import {
  ensureYouTubeVisitorSession,
@@ -2620,6 +2621,13 @@ client.once(Events.ClientReady, async c => {
  const gatewayFallback = captureGatewayFallbackSessions(c);
  updateBotPresence(null);
  void restorePersistedSessionsOnStartup(c, gatewayFallback);
+ // Font tên bot theo server: chạy trong tiến trình đang có, không thêm `node -e` vào startup Botkeep.
+ void applyBotGuildNameStyle(c).then(({ status, reason, code }) => {
+  if (status === 'confirmed') console.log('[font-tên-bot] ✅ Discord xác nhận đã áp dụng font 3, hiệu ứng 3, màu #B388FF trong server được chọn.');
+  else if (status === 'accepted_unverified') console.warn('[font-tên-bot] Discord nhận yêu cầu nhưng không trả về style để xác nhận; hãy kiểm tra tên bot trên Discord.');
+  else if (status === 'failed') console.warn(`[font-tên-bot] Discord từ chối yêu cầu (${code}); bot vẫn hoạt động bình thường.`);
+  else console.log(`[font-tên-bot] Bỏ qua (${reason}).`);
+ }).catch(() => console.warn('[font-tên-bot] Không thể kiểm tra kiểu chữ; bot vẫn hoạt động bình thường.'));
  const appInfo = await c.application.fetch().catch(() => null);
  // Tải bộ icon riêng lên Application Emojis đúng một lần; các lần restart chỉ lấy lại ID.
  // Chạy nền để không chặn khôi phục voice hoặc đăng ký lệnh nếu Discord giới hạn emoji.

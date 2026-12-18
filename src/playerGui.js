@@ -279,7 +279,7 @@ export function buildPlayerPayload(player, overrides = {}) {
  const selectRow = new ActionRowBuilder().addComponents(
   new StringSelectMenuBuilder()
    .setCustomId('player_menu')
-   .setPlaceholder('✨ Khám phá thêm • Vibe, chất âm, chế độ phát...')
+   .setPlaceholder('Vibe • Chất âm • Tùy chọn khác')
    .addOptions(
     new StringSelectMenuOptionBuilder()
      .setLabel('Thêm bài hát mới')
@@ -409,51 +409,43 @@ export function buildPlayerPayload(player, overrides = {}) {
    ),
  );
 
- // Discord chỉ có 5 màu nút chuẩn: chia riêng nhịp phát và công cụ nhanh để dễ nhìn trên điện thoại.
- // Giữ nguyên customId cũ và quyền kiểm soát của chủ bài/Chủ bot.
+ // Trên Discord mobile, emoji trong nút thường thành ô màu xanh khác tông.
+ // Dùng ký hiệu chữ đơn sắc ngay trong nhãn: cùng chức năng, gọn trên màn hình nhỏ.
  const transportRow = new ActionRowBuilder().addComponents(
   new ButtonBuilder()
    .setCustomId('player_prev')
-   .setEmoji('⏮️')
-   .setLabel('Bài trước')
+   .setLabel('‹  Bài trước')
    .setStyle(ButtonStyle.Secondary)
    .setDisabled(!player?.previousTrack),
   new ButtonBuilder()
    .setCustomId('player_pause')
-   .setEmoji(isPaused ? '▶️' : '⏸️')
-   .setLabel(isPaused ? 'Tiếp tục' : 'Tạm dừng')
+   .setLabel(isPaused ? '▷  Tiếp tục' : '❚❚  Tạm dừng')
    .setStyle(isPaused ? ButtonStyle.Success : ButtonStyle.Primary),
   new ButtonBuilder()
    .setCustomId('player_skip')
-   .setEmoji('⏭️')
-   .setLabel('Qua bài')
+   .setLabel('›  Qua bài')
    .setStyle(ButtonStyle.Secondary),
   new ButtonBuilder()
    .setCustomId('player_stop')
-   .setEmoji('⏹️')
-   .setLabel('Dừng')
+   .setLabel('■  Dừng')
    .setStyle(ButtonStyle.Danger),
  );
  const quickRow = new ActionRowBuilder().addComponents(
   new ButtonBuilder()
    .setCustomId('player_open_add')
-   .setEmoji('➕')
-   .setLabel('Thêm bài')
+   .setLabel('+  Thêm bài')
    .setStyle(ButtonStyle.Success),
   new ButtonBuilder()
    .setCustomId('player_open_volume')
-   .setEmoji('🎚️')
-   .setLabel('Âm lượng')
+   .setLabel('♪  Âm lượng')
    .setStyle(ButtonStyle.Secondary),
   new ButtonBuilder()
    .setCustomId('player_view_queue')
-   .setEmoji('📋')
-   .setLabel('Hàng đợi')
+   .setLabel('☷  Hàng đợi')
    .setStyle(ButtonStyle.Secondary),
   new ButtonBuilder()
    .setCustomId('player_refresh')
-   .setEmoji('🔄')
-   .setLabel('Làm mới')
+   .setLabel('↻  Làm mới')
    .setStyle(ButtonStyle.Secondary),
  );
 
@@ -467,13 +459,12 @@ export function buildPlayerPayload(player, overrides = {}) {
   container.addSectionComponents(
    new SectionBuilder()
     .addTextDisplayComponents(
-     new TextDisplayBuilder().setContent('🌐 **Website Now Playing trực tuyến**\n-# Theo dõi bài đang phát & danh sách chờ trên trình duyệt'),
+     new TextDisplayBuilder().setContent('🌐 **Live Radio trên Web**\n-# Nghe cùng bot & xem hàng đợi trên trình duyệt'),
     )
     .setButtonAccessory(
      new ButtonBuilder()
       .setStyle(ButtonStyle.Link)
-      .setEmoji('🌐')
-      .setLabel('Mở Web Now Playing')
+      .setLabel('Mở Web')
       .setURL(webUrl),
     ),
   );
@@ -503,21 +494,18 @@ export function buildIdle247Payload(
  const buttonRow = new ActionRowBuilder().addComponents(
   new ButtonBuilder()
    .setCustomId('player_open_add')
-   .setEmoji('➕')
-   .setLabel('Thêm bài hát')
+   .setLabel('+  Thêm bài')
    .setStyle(ButtonStyle.Success),
   new ButtonBuilder()
    .setCustomId('player_leave')
-   .setEmoji('👋')
-   .setLabel('Rời kênh thoại')
+   .setLabel('×  Rời kênh')
    .setStyle(ButtonStyle.Danger),
  );
  if (webUrl) {
   buttonRow.addComponents(
    new ButtonBuilder()
     .setStyle(ButtonStyle.Link)
-    .setEmoji('🌐')
-    .setLabel('Web Now Playing')
+    .setLabel('Mở Web')
     .setURL(webUrl),
   );
  }

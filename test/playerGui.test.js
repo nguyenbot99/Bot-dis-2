@@ -59,12 +59,13 @@ test('buildPlayerPayload generates valid Components V2 container with artwork, l
  assert.deepEqual(rows[0].components.map(b => b.custom_id), ['player_prev', 'player_pause', 'player_skip', 'player_stop']);
  assert.deepEqual(rows[1].components.map(b => b.custom_id), ['player_open_add', 'player_open_volume', 'player_view_queue', 'player_refresh']);
  assert.equal(rows[0].components[0].disabled, true, 'không có bài trước thì khóa nút');
- assert.equal(rows[0].components[1].label, 'Tạm dừng');
+ assert.equal(rows[0].components[1].label, '❚❚  Tạm dừng');
+ assert.ok(rows.slice(0, 2).every(r => r.components.every(b => !b.emoji)), 'không có emoji màu xanh trong các nút Discord mobile');
  assert.equal(rows[0].components[3].style, 4, 'dừng nhạc là nút cảnh báo');
 
  const pausedJson = buildPlayerPayload(samplePlayer, { paused: true }).components[0].toJSON();
  const pausedRaw = JSON.stringify(pausedJson);
- assert.equal(pausedJson.components.find(c => c.type === 1).components[1].label, 'Tiếp tục');
+ assert.equal(pausedJson.components.find(c => c.type === 1).components[1].label, '▷  Tiếp tục');
  assert.ok(!/<t:\d+:R>/.test(pausedRaw), 'hides live countdown when paused');
 });
 
@@ -95,6 +96,7 @@ test('buildEndedPayload, modal, and embeds serialize cleanly', () => {
  const idleRaw = JSON.stringify(idle247.components[0].toJSON());
  assert.ok(idleRaw.includes('player_open_add'));
  assert.ok(idleRaw.includes('player_leave'));
+ assert.ok(!idle247.components[0].toJSON().components.find(c => c.type === 1).components.some(b => b.emoji), 'nút bảng chờ 24/7 cũng không dùng emoji màu');
  assert.ok(/<t:\d+:R>/.test(idleRaw));
 
  const modal = buildAddSongModal().toJSON();

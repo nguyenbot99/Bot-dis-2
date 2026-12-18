@@ -76,6 +76,8 @@ botkeep.cloud / Pterodactyl:
 4. Khi cập nhật code mới trên GitHub, mở tab **GitHub** trên panel Botkeep để pull phiên bản mới về rồi Restart (nút Redeploy không tự kéo commit mới từ GitHub).
 5. Bật restart-on-crash của panel, tránh chạy thêm PM2 trong container RAM thấp.
 
+**Icon nút Discord:** Bot tự tải 11 ảnh PNG nhỏ trong `assets/player-icons/` lên **Application Emojis** một lần rồi tái sử dụng khi restart; không cần quyền emoji trong server hoặc biến môi trường mới. Sau khi cập nhật code và khởi động, kiểm tra log `[icon-nhạc] 11/11 icon riêng đã sẵn sàng`. Nếu API Discord chặn hoặc mất kết nối, nút vẫn dùng nhãn chữ và hoạt động bình thường; không tự ý dùng emoji mặc định của điện thoại.
+
 Không tự ping hoặc mở nhiều web worker. `GET /healthz` trả 200 khi Discord client ready, 503 khi chưa ready; `GET /` phục vụ giao diện Website **Now Playing** kiểu Ziji V10, `GET /api/now-playing` trả JSON và `GET /api/now-playing/events` phát luồng SSE thời gian thực. Endpoint bind `0.0.0.0`. Health endpoint không chứng minh audio hoạt động và **không vượt được sleep/time quota/termination** do nhà cung cấp áp dụng. Chỉ dùng uptime monitor bên ngoài nếu điều khoản host cho phép.
 
 ### Website "Now Playing" (Hiển thị bài đang phát theo thời gian thực)

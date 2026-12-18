@@ -7,6 +7,7 @@ import ffmpeg from 'ffmpeg-static';
 import { isRecoverableNetworkOrStreamError } from './src/networkShield.js';
 import { playTrackChecked, pausePlayerSafely } from './src/playResult.js';
 import { configureStreamLifetime } from './src/streamLifetime.js';
+import { syncPlayerIcons } from './src/playerIcons.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import {
  ensureYouTubeVisitorSession,
@@ -2619,6 +2620,16 @@ client.once(Events.ClientReady, async c => {
  updateBotPresence(null);
  void restorePersistedSessionsOnStartup(c, gatewayFallback);
  const appInfo = await c.application.fetch().catch(() => null);
+ // Tải bộ icon riêng lên Application Emojis đúng một lần; các lần restart chỉ lấy lại ID.
+ // Chạy nền để không chặn khôi phục voice hoặc đăng ký lệnh nếu Discord giới hạn emoji.
+ void syncPlayerIcons(c.application).then(({ loaded, total, created, failed }) => {
+  console.log(`[icon-nhạc] ${loaded}/${total} icon riêng đã sẵn sàng${created ? `, tạo mới ${created}` : ''}${failed ? `; chưa đủ do ${failed}` : ''}.`);
+  if (loaded > 0) {
+   for (const p of manager.getAll()) {
+    if (p?.userdata?.panelMessage && p?.queue?.currentTrack) void editPanelSafely(p);
+   }
+  }
+ }).catch(e => console.warn('[icon-nhạc] Không nạp được icon riêng, vẫn dùng nút chữ:', e?.code ?? e?.name ?? 'Lỗi'));
  if (appInfo?.interactionsEndpointURL) {
   console.warn(`[cảnh-báo] Phát hiện Interactions Endpoint URL cũ (${appInfo.interactionsEndpointURL}), đang tự động gỡ bỏ...`);
   await client.rest.patch(Routes.currentApplication(), { body: { interactions_endpoint_url: null } })

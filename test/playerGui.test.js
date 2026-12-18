@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageFlags } from 'discord.js';
+import { PLAYER_ICON_NAMES, setPlayerIconIds } from '../src/playerIcons.js';
 import {
  buildAddSongModal,
  buildEndedPayload,
@@ -67,6 +68,25 @@ test('buildPlayerPayload generates valid Components V2 container with artwork, l
  const pausedRaw = JSON.stringify(pausedJson);
  assert.equal(pausedJson.components.find(c => c.type === 1).components[1].label, '▷  Tiếp tục');
  assert.ok(!/<t:\d+:R>/.test(pausedRaw), 'hides live countdown when paused');
+});
+
+test('Discord buttons display custom application artwork after icons are uploaded', () => {
+ const ids = Object.fromEntries(Object.keys(PLAYER_ICON_NAMES).map((key, idx) => [key, String(123456789012345670n + BigInt(idx))]));
+ try {
+  setPlayerIconIds(ids);
+  const container = buildPlayerPayload(samplePlayer).components[0].toJSON();
+  const rows = container.components.filter(c => c.type === 1);
+  assert.equal(rows[0].components[1].emoji.id, ids.pause);
+  assert.equal(rows[0].components[1].label, 'Tạm dừng');
+  assert.equal(rows[1].components[0].emoji.id, ids.add);
+  assert.equal(rows[1].components[3].emoji.id, ids.refresh);
+  const paused = buildPlayerPayload(samplePlayer, { paused: true }).components[0].toJSON();
+  assert.equal(paused.components.find(c => c.type === 1).components[1].emoji.id, ids.resume);
+  const idle = buildIdle247Payload(samplePlayer).components[0].toJSON();
+  const idleButtons = idle.components.find(c => c.type === 1).components;
+  assert.equal(idleButtons[0].emoji.id, ids.add);
+  assert.equal(idleButtons[1].emoji.id, ids.leave);
+ } finally { setPlayerIconIds(); }
 });
 
 test('buildPlayerPayload handles missing URL/thumbnail and paused state gracefully', () => {

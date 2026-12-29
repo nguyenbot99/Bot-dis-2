@@ -1,3 +1,5 @@
+import { handleDashboard } from './dashboard.js';
+
 const BaseDO = await import('cloudflare:workers')
   .then(m => m.DurableObject)
   .catch(
@@ -379,6 +381,11 @@ export class NowPlayingRoom extends BaseDO {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    // Khu quản trị dùng origin/cookie riêng; tuyệt đối không áp CORS '*' của web nhạc công khai.
+    if (url.pathname.startsWith('/dashboard') || url.pathname.startsWith('/api/dashboard/bot/')) {
+      return handleDashboard(request, env);
+    }
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS });

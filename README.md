@@ -39,7 +39,7 @@ Khởi chạy (lệnh slash sẽ tự đăng ký khi bot online, hoặc chạy `
 npm start
 ```
 
-Script start chính xác là `node index.js`. Không cần build TypeScript. **Hướng dẫn Render + dashboard OAuth2:** [docs/RENDER-DASHBOARD.md](docs/RENDER-DASHBOARD.md). Dashboard tại `/dashboard` khi có PORT/DB/OAuth; trang chủ `/` giữ nguyên.
+Script start chính xác là `node index.js`. Không cần build TypeScript. **Khuyến nghị cho web đang chạy Cloudflare + bot Botkeep:** [docs/CLOUDFLARE-DASHBOARD.md](docs/CLOUDFLARE-DASHBOARD.md) — dashboard cùng origin tại `/dashboard`, cài đặt/audit lưu Cloudflare D1; phải deploy Worker bằng Wrangler/Git integration và cấu hình secrets/binding. **Tùy chọn khác** nếu chủ động dùng Render + PostgreSQL: [docs/RENDER-DASHBOARD.md](docs/RENDER-DASHBOARD.md). Hai backend cài đặt độc lập, không tự đồng bộ/migrate giữa D1 và PostgreSQL; trang chủ `/` giữ nguyên.
 
 ## 3. Cấu hình Discord
 
@@ -58,7 +58,7 @@ Lệnh phản hồi riêng cho người dùng; chỉ người cùng voice và l�
 - Một phiên voice cùng lúc (bất kể bot ở bao nhiêu guild); queue tối đa 50 bài, bài tối đa 180 phút; không tải toàn bộ media vào RAM. Preload/crossfade tắt, FFmpeg chạy theo luồng. Bot hỗ trợ YouTube native công khai, SoundCloud/Spotify, tệp nhạc/video, TTS/SFX, 24/7, Web Audio và PIN Remote.
 - Quyền phát nhạc theo requester hiện tại; chủ bot có override. Không cấp quyền điều khiển nhạc cho dashboard OAuth: trang nhạc chỉ đọc, điều khiển web cũ vẫn phải dùng mã PIN `/webkey`.
 - Bản này đã bỏ đường YouTube cookie/PoToken/BotGuard/SABR fallback. Nếu YouTube trả 403/429, báo lỗi và không tự đổi bài/nguồn. **Đánh đổi:** một số video trước đây phát được qua SABR giờ có thể không phát; phải kiểm tra thực nghiệm trên Render/Botkeep.
-- Trên Render: queue và phiên phát chỉ trong RAM; file nháp GIF và cache trong thư mục tạm hệ điều hành, favorites/stats/mixtapes tạm mất khi máy restart (chỉ dùng backup Worker nếu bạn tự bật). Dashboard settings/audit được giữ trong PostgreSQL bên ngoài. Botkeep vẫn giữ cơ chế khôi phục sẵn có.
+- Trên Render: queue và phiên phát chỉ trong RAM; file nháp GIF và cache trong thư mục tạm hệ điều hành, favorites/stats/mixtapes tạm mất khi máy restart (chỉ dùng backup Worker nếu bạn tự bật). Dashboard Render dùng PostgreSQL; dashboard Cloudflare với Botkeep dùng D1 và đồng bộ HTTPS có secret. Hai nơi lưu không tự chia sẻ dữ liệu. Botkeep vẫn giữ cơ chế khôi phục sẵn có.
 - **512 MB là ngân sách cần kiểm thử, không phải cam kết.** Node heap, Opus, plugin, kết nối DB và FFmpeg cùng tiêu thụ RAM; Render free có thể ngủ hoặc bị dừng.
 
 ## 5. botkeep.cloud / Pterodactyl
@@ -74,7 +74,7 @@ botkeep.cloud / Pterodactyl:
 
 **/preview & tự sửa embed (kiểu Keto):** `/preview url` dùng được trong mọi kênh; nếu ảnh/video công khai nhỏ thì gửi tệp thật, nếu không tải được sẽ gửi **một link fixer** để Discord thử tạo thẻ video/ảnh phát ngay trong chat. TikTok, Instagram, X, Facebook, Reddit, Bluesky, Threads, Pinterest, Pixiv, Tumblr được hỗ trợ theo đường dẫn bài đăng; YouTube dùng embed gốc của Discord vì thường ổn định hơn. Dịch vụ fixer bên thứ ba có thể chậm/hỏng, link private/NSFW có thể không hiện; không bảo đảm giống Keto 100%. Link gửi tới fixer có thể được dịch vụ bên thứ ba xử lý, bot loại bỏ các tham số theo dõi khi thay link.
 
-**Bật tự sửa theo kênh:** Mặc định **tắt hết**, không đọc các kênh khác. (1) Bật Message Content intent trên Discord Developer Portal và `PREVIEW_AUTO_ENABLED=1` trên Botkeep rồi Restart; (2) cấp bot **View Channel, Send Messages, Embed Links, Read Message History, Manage Webhooks, Manage Messages** trong kênh cần dùng; (3) quản trị server dùng `/previewconfig action:add channel:#kenh`, `action:remove` để tắt hoặc `action:list` để xem. Chỉ người có quyền Manage Server được cài. Bot chỉ thay tin **một link** có bài đăng công khai, bỏ qua tin chứa nhiều link, file, spoiler, reply, bot/webhook. Tin được đăng lại qua webhook hiển thị tên/avatar người gửi, không ping tự động; bot **chỉ xóa tin gốc khi đã thấy embed trong tin thay thế**; nếu lỗi sẽ cố xóa bản webhook và giữ tin gốc. Không dùng cho nội dung nhạy cảm; link được chuyển sang dịch vụ bên thứ ba. Khi có DATABASE_URL, danh sách kênh lưu PostgreSQL và dashboard thay đổi sẽ được bot đọc sau tối đa 3 giây; khi không có DB, bot vẫn dùng file local như trước (Render dùng `/tmp`, Botkeep dùng `.runtime-preview-channels.json` và `/tmp`). Chưa xác nhận hoạt động thực tế trên Botkeep/Discord.
+**Bật tự sửa theo kênh:** Mặc định **tắt hết**, không đọc các kênh khác. (1) Bật Message Content intent trên Discord Developer Portal và `PREVIEW_AUTO_ENABLED=1` trên Botkeep rồi Restart; (2) cấp bot **View Channel, Send Messages, Embed Links, Read Message History, Manage Webhooks, Manage Messages** trong kênh cần dùng; (3) quản trị server dùng `/previewconfig action:add channel:#kenh`, `action:remove` để tắt hoặc `action:list` để xem. Chỉ người có quyền Manage Server được cài. Bot chỉ thay tin **một link** có bài đăng công khai, bỏ qua tin chứa nhiều link, file, spoiler, reply, bot/webhook. Tin được đăng lại qua webhook hiển thị tên/avatar người gửi, không ping tự động; bot **chỉ xóa tin gốc khi đã thấy embed trong tin thay thế**; nếu lỗi sẽ cố xóa bản webhook và giữ tin gốc. Không dùng cho nội dung nhạy cảm; link được chuyển sang dịch vụ bên thứ ba. Khi có DATABASE_URL, danh sách kênh lưu PostgreSQL. Trên Botkeep, nếu cấu hình URL và shared secret Cloudflare rõ ràng theo `docs/CLOUDFLARE-DASHBOARD.md`, bot đọc/lưu trong D1 (cache tối đa 3 giây khi kết nối ổn định); khi Worker lỗi sau khi hết cache, auto-preview tạm dừng (fail-closed) và **không xác nhận ghi thành công giả**. Nếu không cấu hình hai nguồn trên, bot vẫn dùng file local như trước (Render dùng `/tmp`, Botkeep dùng `.runtime-preview-channels.json` và `/tmp`). Chưa xác nhận hoạt động thực tế trên Botkeep/Discord.
 
 **Font tên bot trong server:** Lúc bot ready, bot thử áp dụng font `3`, hiệu ứng `3` và màu `#B388FF` cho server `1452333642327261366` bằng Discord REST đã đăng nhập (không cần `node -e`, token thứ hai hoặc đổi startup command). Chỉ áp dụng nếu bot đang có mặt trong server đó. Xem log `[font-tên-bot]`: chỉ báo xác nhận nếu Discord thực sự trả về `display_name_styles` khớp; nếu Discord từ chối/không trả trường này, bot vẫn chạy nhạc bình thường. Các trường style hiện không nằm trong tài liệu bot API công khai và có thể thay đổi; cấu hình này không đổi tên bot ở server khác.
 
@@ -89,7 +89,7 @@ Website chỉ hiển thị thông tin trực tiếp (tên bài, nghệ sĩ, ản
 1. **Cách 1 — Mở trực tiếp từ cổng web của bot (VPS / Render / Railway / Cloudflare Tunnel):**
    - Mở thẳng `http://<ip-hoac-domain>:<PORT>/` trên trình duyệt. Trình duyệt tự kết nối SSE (`/api/now-playing/events`) và cập nhật tức thì mà không cần tải lại trang.
 2. **Cách 2 — Khi bot chạy trên `botkeep.cloud` Free (không có domain web công khai):**
-   - Đăng nhập `dash.cloudflare.com` (gói Free, 100.000 lượt/ngày, **không ngủ đông**) -> **Workers & Pages -> Create Worker** -> dán nội dung file `cloudflare-worker/worker.js` -> bấm **Deploy**.
+   - Đăng nhập `dash.cloudflare.com` → Workers & Pages. **Bản hiện tại gồm `worker.js` + module `dashboard.js`**, nên triển khai từ repo qua Wrangler/Git integration (xem `docs/CLOUDFLARE-DASHBOARD.md`); không dán riêng `worker.js` vào editor. Web Worker có thể phục vụ HTTP khi bot ngủ, nhưng voice vẫn phụ thuộc host bot.
    - Trong phần **Settings -> Variables and Secrets** của Worker, thêm Secret `NOW_PLAYING_PUSH_SECRET` (một chuỗi mật khẩu tự đặt). *(Tùy chọn: gắn thêm KV Namespace tên `NOW_PLAYING_KV` để đồng bộ toàn cầu bền vững hơn).*
    - Trên panel `botkeep.cloud` của bot, thêm 2 biến môi trường:
      - `NOW_PLAYING_PUSH_URL=https://<ten-worker>.workers.dev/api/now-playing`
@@ -114,7 +114,7 @@ npm test
 npm run check
 ```
 
-Đã chạy bộ unit/integration mock **150/150 trên Node 22.12.0** và kiểm tra cú pháp. Test dashboard dùng Discord/DB mô phỏng, không sử dụng token thật. **Chưa đăng nhập Discord, PostgreSQL thật, Render hoặc thử phát voice thực tế** trong sandbox; cần kiểm tra sau deploy. Không giả lập kết quả benchmark.
+Đã chạy bộ unit/integration mock **155/155 trên Node 22.12.0** và kiểm tra cú pháp. Test dashboard dùng Discord/DB mô phỏng, không sử dụng token thật. **Chưa đăng nhập Discord, PostgreSQL thật, Render hoặc thử phát voice thực tế** trong sandbox; cần kiểm tra sau deploy. Không giả lập kết quả benchmark.
 
 Kiểm thử trước khi đưa vào chạy dài hạn:
 - /play bằng tên bài và link, pause/resume/skip, queue/stop.

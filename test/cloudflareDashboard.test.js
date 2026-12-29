@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { canManage, handleDashboard, openSession, sealSession, validateSettings } from '../cloudflare-worker/dashboard.js';
+import { resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
+
+const gid = '223456789012345678', uid = '323456789012345678';
+const secret = 'test-secret-long-enough-for-workers-123456789';
+const config = { base: 'https://music.example', secret };
+const req = (path, init = {}) => new Request('https://music.example' + path, init);
+
+test('Cloudflare OAuth session mã hóa, có hạn và không chấp nhận bị sửa', async () => {
+ const token = await sealSession({ id: uid, token: 'oauth-test', csrf: 'csrf', exp: Date.now() + 30000 }, secret);
+ assert.equal((await openSession(token, secret))?.id, uid);
+ assert.equal(await openSession(token, secret + 'x'), null);
+ assert.equal(await openSession(token.slice(0, -2) + '!!', secret), null);
+ assert.equal(await openSession(token, secret, Date.now() + 31000), null);
+});
+
+test('setting và phân quyền theo server; worker không áp CORS công khai cho API dashboard', async () => {
+ assert.equal(canManage(uid, { id: gid, permissions: '32' }), true);
+ assert.equal(canManage(uid, { id: gid, permissions: '8' }), true);
+ assert.equal(canManage(uid, { id: gid, permissions: '0' }), false);
+ assert.equal(canManage('1243061570247069696', { id: gid, permissions: '0' }), true);
+ assert.equal(canManage(uid, { id: 'not-id', permissions: '32' }), false);
+ assert.deepEqual(validateSettings({ previewChannels: [gid], defaultVolume: 125 }), { previewChannels: [gid], defaultVolume: 125 });
+ for (const patch of [{ secret: 1 }, { defaultVolume: 201 }, { previewChannels: [gid, gid] }, {}]) assert.throws(() => validateSettings(patch));
+ const env = { DASHBOARD_DB: {}, CLIENT_ID: gid, CLIENT_SECRET: 'test-client-secret', SESSION_SECRET: secret, BOT_TOKEN: secret, NOW_PLAYING_PUSH_SECRET: secret };
+ const unauth = await handleDashboard(req(`/api/dashboard/bot/settings/${gid}`), env);
+ assert.equal(unauth.status, 401);
+ assert.equal(unauth.headers.get('access-control-allow-origin'), null);
+ const noCookie = await handleDashboard(req('/dashboard/api/me'), env);
+ assert.equal(noCookie.status, 401);
+});
+
+test('Worker lọc guild theo OAuth + heartbeat, chặn truy cập chéo và CSRF', async () => {
+ const wrong = '423456789012345678';
+ const env = { CLIENT_ID: gid, CLIENT_SECRET: 'secret-only-for-test', SESSION_SECRET: secret, BOT_TOKEN: secret, NOW_PLAYING_PUSH_SECRET: secret,
+  DASHBOARD_DB: { prepare(sql) { return { bind() { return this; }, async first() {
+   if (sql.includes('bot_status')) return { guilds: JSON.stringify([gid]), updated_at: Date.now(), uptime_sec: 50, command_count: 51 };
+   if (sql.includes('guild_music')) return null;
+   if (sql.includes('guild_settings')) return null;
+   throw Error('Unexpected SQL');
+  }, async all() { return { results: [] }; } }; } } };
+ const original = globalThis.fetch;
+ globalThis.fetch = async url => {
+  if (String(url).endsWith('/users/@me/guilds')) return Response.json([{ id: gid, permissions: '32', name: 'Test' }, { id: wrong, permissions: '32', name: 'Other' }]);
+  if (String(url).endsWith('/guilds/' + gid)) return Response.json({ id: gid });
+  if (String(url).endsWith('/guilds/' + gid + '/channels')) return Response.json([]);
+  throw Error('Network request not mocked');
+ };
+ try {
+  const sid = await sealSession({ id: uid, token: 'oauth-test', csrf: 'csrf-token', exp: Date.now() + 60000 }, secret);
+  const headers = { Cookie: `dash_sid=${sid}` };
+  const me = await handleDashboard(req('/dashboard/api/me', { headers }), env);
+  assert.equal(me.status, 200);
+  assert.deepEqual((await me.json()).guilds.map(g => g.id), [gid]);
+  assert.equal((await handleDashboard(req(`/dashboard/api/guilds/${wrong}/settings`, { headers }), env)).status, 403);
+  assert.equal((await handleDashboard(req(`/dashboard/api/guilds/${gid}/settings`, { headers }), env)).status, 200);
+  const rejected = await handleDashboard(req(`/dashboard/api/guilds/${gid}/settings`, { method: 'PATCH', headers: { ...headers, Origin: 'https://evil.example', 'X-CSRF-Token': 'csrf-token' }, body: '{}' }), env);
+  assert.equal(rejected.status, 403);
+ } finally { globalThis.fetch = original; }
+});
+
+test('Botkeep dùng cùng Worker rõ ràng; get cache ngắn, PATCH không báo thành công giả khi mất kết nối', async () => {
+ assert.deepEqual(resolveCloudflareDashboard({ NOW_PLAYING_PUSH_URL: 'https://music.example/api/now-playing', NOW_PLAYING_PUSH_SECRET: secret }), config);
+ assert.equal(resolveCloudflareDashboard({ NOW_PLAYING_PUSH_URL: 'https://music.example/api/now-playing', NOW_PLAYING_PUSH_SECRET: 'short' }), null);
+ assert.equal(resolveCloudflareDashboard({ NOW_PLAYING_PUSH_URL: 'http://music.example/api/now-playing', NOW_PLAYING_PUSH_SECRET: secret }), null);
+ let calls = 0, fail = false;
+ const store = createCloudflareGuildSettingsStore({ config, fetchImpl: async (url, init) => {
+  assert.equal(url, `https://music.example/api/dashboard/bot/settings/${gid}`);
+  assert.equal(init.headers.Authorization, `Bearer ${secret}`);
+  calls++;
+  if (fail) return { ok: false, status: 503 };
+  return { ok: true, json: async () => ({ settings: { previewChannels: [gid], defaultVolume: 120 } }) };
+ } });
+ assert.equal((await store.get(gid)).defaultVolume, 120);
+ assert.equal((await store.get(gid)).defaultVolume, 120);
+ assert.equal(calls, 1);
+ fail = true;
+ await assert.rejects(store.update(gid, { defaultVolume: 130 }, uid), /503/);
+ assert.equal((await store.get(gid)).defaultVolume, 120);
+});
+
+test('snapshot nhạc riêng guild không phát tán URL/tệp riêng, gửi một chiều có xác thực', async () => {
+ const p = { guildId: gid, userdata: { voiceChannelId: uid }, volume: 80, queue: { currentTrack: { title: 'Song', url: 'https://private.example/?secret=foo', source: 'file' } }, upcomingTracks: [] };
+ assert.deepEqual(cloudflareMusicSnapshot(p).track, { title: 'Song', author: '', source: 'file' });
+ await pushCloudflareDashboardSnapshot({ config, client: { guilds: { cache: new Map([[gid, {}]]) } }, manager: { getAll: () => [p] }, commandCount: 51, fetchImpl: async (url, init) => {
+  assert.equal(url, 'https://music.example/api/dashboard/bot/snapshot');
+  assert.equal(init.headers.Authorization, `Bearer ${secret}`);
+  assert.equal(init.body.includes('private.example'), false);
+  assert.equal(JSON.parse(init.body).music[0].guildId, gid);
+  return { ok: true };
+ } });
+});

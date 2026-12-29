@@ -1,0 +1,29 @@
+# Dashboard trên web Cloudflare hiện có (Botkeep + Worker + D1)
+
+## Giả định/kiến trúc
+
+- Bot tiếp tục chạy trên Botkeep với `node index.js`; **không cần Render/PORT** để dùng dashboard Cloudflare. Trang nghe nhạc `/` trên Worker giữ nguyên ngoài một link `⚙ Dashboard` ở thanh trên; `/dashboard` là giao diện riêng, trên CÙNG origin. Worker vốn phục vụ `/` bằng HTML từ GitHub `web/index.html`; giao diện dashboard được tải tương tự từ `dashboard/` sau khi push GitHub.
+- Worker làm Discord OAuth2 `identify guilds`, giữ cookie session AES-GCM httpOnly/Secure/SameSite=Lax, kiểm tra quyền Manage Guild/Admin hoặc owner **và** xác minh bot thực sự ở server bằng Discord Bot API cho request server. Worker cần Discord bot token riêng trong Cloudflare Secret `BOT_TOKEN` (cùng giá trị với `DISCORD_TOKEN` trong Botkeep; tuyệt đối không đưa vào mã/Git). Session dùng CSRF/Origin, OAuth state 5 phút, hết hạn <= 59 phút. Dashboard settings/audit ở D1; bot đọc lại tối đa ~3 giây khi cần, bot gửi snapshot nhạc tách từng server mỗi 15 giây. Trạng thái bot quá 45 giây bị coi offline. PIN điều khiển web cũ không bị thay bằng OAuth; dashboard nhạc chỉ đọc.
+- Vì Worker module giờ import thêm `cloudflare-worker/dashboard.js`, **không còn cách paste riêng một file `worker.js` vào Cloudflare editor**. Deploy cả repo qua Wrangler/Git integration từ thư mục gốc (có `wrangler.json` và `cloudflare-worker/worker.js`). Nếu chưa sẵn sàng chuyển cách deploy, cứ giữ Worker cũ: website nhạc vẫn chạy, dashboard Cloudflare chưa hoạt động. Không chuyển DB Render/Postgres sang D1 tự động; nếu có dữ liệu PostgreSQL cần xuất/nhập riêng.
+- Khi `DATABASE_URL` được cấu hình trên bot thì PostgreSQL vẫn được ưu tiên. Để Cloudflare D1 là nguồn settings, **không đặt DATABASE_URL trên Botkeep**, đặt cặp `NOW_PLAYING_PUSH_URL`/`NOW_PLAYING_PUSH_SECRET` rõ ràng. Botkeep vẫn chạy với chỉ DISCORD_TOKEN nhưng sẽ không có dashboard Cloudflare cho đến khi cấu hình đồng bộ. Kênh auto-preview đã chọn trong file local cũ **không tự nhập sang D1**: sau chuyển đổi, quản trị viên cần chọn lại các kênh trong dashboard hoặc qua `/previewconfig`.
+
+## Thiết lập một lần (không chép secrets vào Git)
+
+1. Cài Wrangler và đăng nhập trên máy của bạn (hoặc kết nối GitHub với Cloudflare): `npx wrangler login`. Tạo D1, ví dụ: `npx wrangler d1 create zi-dashboard`. Lấy **database_id thật** do Cloudflare trả về; thêm vào `wrangler.json` phần `d1_databases`: `[{"binding":"DASHBOARD_DB","database_name":"zi-dashboard","database_id":"<ID_THẬT_TỪ_CLOUDFLARE>"}]`. Không điền ID mẫu vào repo rồi deploy; có thể cấu hình binding D1 tương đương ở Cloudflare Dashboard.
+2. Tạo bảng: `npx wrangler d1 execute zi-dashboard --remote --file cloudflare-worker/001_dashboard.sql`. Trước khi deploy hãy đảm bảo `wrangler.json` đang trỏ **đúng Worker cũ** và D1 binding của cùng Worker, tránh tạo Worker mới làm đổi URL.
+3. Trong Worker → Settings → Variables and Secrets, tạo secret `CLIENT_ID` (Application ID), `CLIENT_SECRET` (OAuth client secret), `BOT_TOKEN` (Discord bot token), `SESSION_SECRET` (chuỗi ngẫu nhiên >=32 ký tự), `NOW_PLAYING_PUSH_SECRET` (chuỗi ngẫu nhiên >=24 ký tự, đồng nhất Botkeep). `SUPPORT_URL` HTTPS và `OWNER_IDS` tùy chọn. Cloudflare D1 binding `DASHBOARD_DB` phải tồn tại. **Cập nhật secret NOW_PLAYING_PUSH_SECRET trên Botkeep cùng lúc**; nếu đổi secret mà chưa đổi cả hai đầu, Now Playing/PIN tạm mất đồng bộ. Không dùng cặp token tự suy ra từ DISCORD_TOKEN cho dashboard.
+4. Botkeep: `DISCORD_TOKEN` như trước; thêm `NOW_PLAYING_PUSH_URL=https://<worker-thật>.workers.dev/api/now-playing` và `NOW_PLAYING_PUSH_SECRET=<cùng secret dài >=24 ký tự>`. Không đặt `PORT`; không cần `DATABASE_URL`, `CLIENT_SECRET` hay `BOT_TOKEN` riêng trên Botkeep. Bật `PREVIEW_AUTO_ENABLED=1` và Message Content intent nếu dùng tự sửa embed theo kênh. Restart bot sau khi đặt biến.
+5. Discord Developer Portal → OAuth2 → Redirects: thêm **đúng** `https://<worker-thật>.workers.dev/dashboard/callback` (hoặc custom domain đang dùng tương ứng), không slash cuối. Scope code yêu cầu `identify guilds`. Chạy `npx wrangler deploy` từ gốc repo để upload cả module Worker. Nếu đang deploy bằng Cloudflare Git integration, bật build Wrangler theo cấu hình repo và nhập secrets/binding ở Cloudflare Dashboard.
+6. Kiểm tra URL hiện tại `/` vẫn hoạt động, `/dashboard` đăng nhập Discord và chỉ hiển thị server bot đã vào, `GET /dashboard/api/me` sau login, lưu kênh/volume và xem audit. Trang nhạc quản trị chỉ có dữ liệu guild đã chọn; server khác không xem được. Khi bot offline >45 giây, dashboard không hiện trạng thái nhạc cũ như thể đang live.
+
+## Kiểm thử âm tính
+
+- [ ] Không cookie → 401; state OAuth sai/đã dùng → 400; Origin hoặc CSRF sai → 403; spam login/ghi → 429.
+- [ ] Người thiếu Manage Guild/Admin và không phải owner → không thấy guild; bot rời guild → không truy cập được settings/music/commands của guild đó; đổi ID guild trên URL → 403.
+- [ ] Secret sync sai hoặc D1 chưa binding/migration → không lưu thành công giả; trang nhạc gốc tiếp tục chạy. D1 tắt/Discord API lỗi → báo lỗi tạm thời, không để lộ token.
+- [ ] Sửa kênh trong dashboard rồi kiểm tra `/previewconfig` và auto-preview cùng đọc D1. Âm lượng chỉ áp dụng khi tạo phiên nhạc mới. Tắt Botkeep rồi đợi >45 giây: dashboard không đưa trạng thái cũ thành nhạc đang phát.
+- [ ] Worker hiện vẫn có endpoint Now Playing công khai phục vụ website cũ. **Không** dùng response `/api/now-playing` (một trạng thái chung) làm dữ liệu riêng tư cho quản trị server; dashboard dùng bảng D1 `guild_music` theo guild và xác minh quyền mỗi lần đọc.
+
+## Giới hạn
+
+Worker/D1 và web có thể luôn đáp ứng HTTP, nhưng **không thể tự duy trì voice** khi Botkeep bị ngừng. Đồng bộ nhạc dashboard trễ tối đa khoảng 15 giây; dữ liệu cũ mất hiệu lực sau 45 giây. D1/Workers Free có quota; cần đối chiếu trang giá Cloudflare khi deploy. Không đưa OAuth client secret, bot token, PIN, hay session vào log, Git hoặc URL.

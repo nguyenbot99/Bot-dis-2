@@ -79,7 +79,7 @@ async function loadMusic() {
  content.replaceChildren(box, queue);
 }
 async function loadCommands() {
- const list = await api('/commands'), heading = card('Lệnh thực tế của bot');
+ const list = await api('/commands' + (currentGuild() ? `?guildId=${encodeURIComponent(currentGuild())}` : '')), heading = card('Lệnh thực tế của bot');
  heading.append(el('p', '', `${list.length} lệnh được lấy trực tiếp từ registry discord.js. Tùy chọn bên dưới luôn theo schema hiện tại, không viết tay.`));
  const grid = el('div', 'commands');
  for (const cmd of list) {

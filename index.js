@@ -14,6 +14,7 @@ import { decorateBotReply } from './src/replyEmojis.js';
 import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import { createGuildSettingsStore } from './src/guildSettings.js';
+import { resolveCloudflareDashboard, createCloudflareGuildSettingsStore, pushCloudflareDashboardSnapshot } from './src/cloudflareDashboard.js';
 import { mountDashboard } from './src/dashboard.js';
 import { buildHealthPayload } from './src/health.js';
 import { describeYouTubeFailure } from './src/sourceErrorPolicy.js';
@@ -130,9 +131,16 @@ const previewAutoEnabled = process.env.PREVIEW_AUTO_ENABLED === '1';
 const onRender = process.env.RENDER === 'true';
 const tempPath = name => path.join(os.tmpdir(), `zi-light-${name}.json`);
 const legacyPreview = onRender ? createPreviewChannelStore({ primaryFile: tempPath('preview-channels'), backupFile: null }) : createPreviewChannelStore();
+const cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard() : null;
 let guildSettings;
-try { guildSettings = await createGuildSettingsStore({ legacy: legacyPreview }); }
-catch (e) { console.warn('[dashboard] Database chưa sẵn sàng, dashboard tắt; bot vẫn chạy:', e?.message); guildSettings = await createGuildSettingsStore({ databaseUrl: '', legacy: legacyPreview }); }
+try {
+ guildSettings = cloudflareDashboard
+  ? createCloudflareGuildSettingsStore({ config: cloudflareDashboard })
+  : await createGuildSettingsStore({ legacy: legacyPreview });
+} catch (e) {
+ console.warn('[dashboard] Database chưa sẵn sàng, dashboard tắt; bot vẫn chạy:', e?.message);
+ guildSettings = await createGuildSettingsStore({ databaseUrl: '', legacy: legacyPreview });
+}
 installAudioEnhancer(ffmpeg);
 
 // Kết hợp SoundCloudPlugin siêu nhẹ (cho tìm kiếm tên bài, SoundCloud & Spotify) cùng NativeYouTubePlugin SABR khởi tạo lười
@@ -442,7 +450,22 @@ const nowPlayingHub = createNowPlayingHub({
  deferInitialPush: true,
 });
 
-// Express chung tiến trình bot: trang chủ cũ giữ nguyên, dashboard chỉ ở /dashboard.
+// Khi Botkeep không mở web, bot vẫn gửi trạng thái riêng từng server và đọc setting qua Worker.
+let cloudflareSyncBusy = false;
+async function syncCloudflareDashboard() {
+ if (!cloudflareDashboard || !client.isReady() || cloudflareSyncBusy) return;
+ cloudflareSyncBusy = true;
+ try { await pushCloudflareDashboardSnapshot({ config: cloudflareDashboard, client, manager, commandCount: commands.length }); }
+ catch { /* Không đưa secret/URL/token vào log; lần tiếp theo sẽ đồng bộ lại. */ }
+ finally { cloudflareSyncBusy = false; }
+}
+if (cloudflareDashboard) {
+ const dashboardTimer = setInterval(() => { void syncCloudflareDashboard(); }, 15000);
+ dashboardTimer.unref?.();
+ client.on(Events.ClientReady, () => { void syncCloudflareDashboard(); });
+}
+
+// Express chung tiến trình bot; khi không có PORT, Botkeep không mở HTTP.
 const app = express();
 app.disable('x-powered-by');
 app.get('/health', (_req, res) => res.status(client.isReady() ? 200 : 503).json(buildHealthPayload(client)));

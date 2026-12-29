@@ -1,4 +1,5 @@
 import spotifyUrlInfo from 'spotify-url-info';
+import { makeYouTubeSourceError } from './sourceErrorPolicy.js';
 
 const { getPreview: defaultSpotifyGetPreview, getDetails: defaultSpotifyGetDetails } = spotifyUrlInfo(fetch);
 
@@ -329,7 +330,7 @@ function parseDurationLabelToMs(raw) {
 const UNPLAYABLE_YT_TITLE_RE = /^(?:\[(?:deleted|private)\s+video\]|deleted\s+video|private\s+video|video\s+đã\s+bị\s+xóa|video\s+riêng\s+tư)$/i;
 
 // Giải mã siêu nhẹ Danh sách phát YouTube (Playlist PL..., Album OLAK5uy_..., Danh sách kết hợp Mix RD.../RDMM/RDAMVM...)
-// bằng truy vấn JSON FieldMask (~14–24 KB, 0 MB JSDOM, không bị chặn LOGIN_REQUIRED trên VPS 512MB RAM!).
+// bằng truy vấn JSON FieldMask (~14–24 KB, 0 MB JSDOM); khi nguồn chặn thì báo lỗi, không vượt xác thực.
 export async function resolveYouTubeCollection({
  playlistId,
  videoId = null,
@@ -373,10 +374,11 @@ export async function resolveYouTubeCollection({
    headers,
    body: JSON.stringify(bodyPayload),
   });
+  if (res?.status === 403 || res?.status === 429) throw makeYouTubeSourceError(res.status);
   if (res?.ok) {
    data = await res.json();
   }
- } catch {}
+ } catch (err) { if (err?.isPolicyBlock) throw err; }
 
  const playlistObj = data?.contents?.twoColumnWatchNextResults?.playlist?.playlist ?? null;
  const rawContents = Array.isArray(playlistObj?.contents) ? playlistObj.contents : [];
@@ -475,6 +477,7 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
      racyCheckOk: true,
     }),
    });
+   if (res?.status === 403 || res?.status === 429) throw makeYouTubeSourceError(res.status);
    if (res?.ok) {
     const pData = await res.json();
     const vd = pData?.videoDetails;
@@ -489,7 +492,7 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
      };
     }
    }
-  } catch {}
+  } catch (err) { if (err?.isPolicyBlock) throw err; }
  }
 
  try {
@@ -497,6 +500,7 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
    signal: AbortSignal.timeout(6000),
    headers: { 'User-Agent': 'Mozilla/5.0' },
   });
+  if (res?.status === 403 || res?.status === 429) throw makeYouTubeSourceError(res.status);
   if (res?.ok) {
    const oembed = await res.json();
    if (oembed?.title) {
@@ -509,7 +513,7 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
     };
    }
   }
- } catch {}
+ } catch (err) { if (err?.isPolicyBlock) throw err; }
 
  // Dự phòng siêu nhẹ (~700 byte JSON) cho các MV tắt nhúng oEmbed trên YouTube
  try {
@@ -526,6 +530,7 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
     videoId,
    }),
   });
+  if (res?.status === 403 || res?.status === 429) throw makeYouTubeSourceError(res.status);
   if (res?.ok) {
    const data = await res.json();
    const contents = data?.contents?.twoColumnWatchNextResults?.results?.results?.contents ?? [];
@@ -549,12 +554,12 @@ export async function resolveSingleYouTubeMeta(videoId, fetchImpl = fetch) {
     };
    }
   }
- } catch {}
+ } catch (err) { if (err?.isPolicyBlock) throw err; }
 
  return null;
 }
 
-// Giải mã link rút gọn, link Spotify, link YouTube & Playlist/Mix YouTube nhẹ qua HTTP/JSON (0 MB JSDOM, không bị chặn LOGIN_REQUIRED trên VPS).
+// Giải mã link rút gọn, Spotify, YouTube & Playlist/Mix qua HTTP/JSON (0 MB JSDOM); không lách chặn nguồn.
 export async function resolveMusicRequest(input, fetchImpl = fetch, spotifyResolverFn = null) {
  const q = validateQuery(input);
  if (!q.startsWith('https://')) return { query: q, spotifyMeta: null };

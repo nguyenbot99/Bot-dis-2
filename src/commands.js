@@ -10,6 +10,7 @@ import {
  StringSelectMenuOptionBuilder,
 } from 'discord.js';
 import { resolveNowPlayingWebUrl } from './playerGui.js';
+import { buildGlobalRegistry } from './globalRegistry.js';
 import { CONTEXT_GIF_NAME } from './videoToGif.js';
 
 export { CONTEXT_GIF_NAME };
@@ -1008,3 +1009,6 @@ export const dmCommands = [
   .setContexts(InteractionContextType.BotDM)
   .toJSON(),
 ];
+
+// Render/global: hợp nhất schema Guild và BotDM để không bị xung đột tên.
+export const globalCommands = buildGlobalRegistry(commands, dmCommands);

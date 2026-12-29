@@ -1,5 +1,7 @@
 import './src/initRuntime.js';
 import 'dotenv/config';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import { ActivityType, ChannelType, Client, Events, GatewayIntentBits, MessageFlags, Options, PermissionFlagsBits, Routes } from 'discord.js';
 import { PlayerManager } from 'ziplayer';
@@ -11,6 +13,10 @@ import { syncPlayerIcons } from './src/playerIcons.js';
 import { decorateBotReply } from './src/replyEmojis.js';
 import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
+import { createGuildSettingsStore } from './src/guildSettings.js';
+import { mountDashboard } from './src/dashboard.js';
+import { buildHealthPayload } from './src/health.js';
+import { describeYouTubeFailure } from './src/sourceErrorPolicy.js';
 import { createPreviewChannelStore, planAutoPreview, relayFixedPreview } from './src/previewAuto.js';
 import {
  ensureYouTubeVisitorSession,
@@ -91,7 +97,7 @@ import {
 import { buildVoiceGuardEmbed, evaluateBotVoiceTransition, shouldAttemptSelfUnmute, isMuteNoticeStale, invalidateMuteNotice } from './src/voiceGuard.js';
 import { createSelfUnmuteController } from './src/selfUnmute.js';
 import { createIdle247RecoveryPolicy, IDLE_247_CHECK_MS } from './src/idle247Guard.js';
-import { buildHelpPayload, commands, CONTEXT_AVATAR_NAME, CONTEXT_GIF_NAME, CONTEXT_PLAY_NAME, dmCommands } from './src/commands.js';
+import { buildHelpPayload, commands, globalCommands, CONTEXT_AVATAR_NAME, CONTEXT_GIF_NAME, CONTEXT_PLAY_NAME, dmCommands } from './src/commands.js';
 import {
  buildAddSongModal,
  buildEndedPayload,
@@ -117,9 +123,16 @@ import {
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 12)) throw new Error('Cần Node >=22.12.0');
 const { token: DISCORD_TOKEN, guildId: GUILD_ID, autoRegister } = resolveConfig(process.env);
+const deployCommands = process.env.AUTO_DEPLOY_COMMANDS === undefined ? autoRegister : !['false', '0'].includes(process.env.AUTO_DEPLOY_COMMANDS.toLowerCase());
+const DEV_GUILD_ID = /^\d{17,22}$/.test(process.env.DEV_GUILD_ID ?? '') ? process.env.DEV_GUILD_ID : null;
 // Message Content là privileged intent: chỉ bật sau khi chủ bot kích hoạt trên Discord Developer Portal.
 const previewAutoEnabled = process.env.PREVIEW_AUTO_ENABLED === '1';
-const previewChannels = createPreviewChannelStore();
+const onRender = process.env.RENDER === 'true';
+const tempPath = name => path.join(os.tmpdir(), `zi-light-${name}.json`);
+const legacyPreview = onRender ? createPreviewChannelStore({ primaryFile: tempPath('preview-channels'), backupFile: null }) : createPreviewChannelStore();
+let guildSettings;
+try { guildSettings = await createGuildSettingsStore({ legacy: legacyPreview }); }
+catch (e) { console.warn('[dashboard] Database chưa sẵn sàng, dashboard tắt; bot vẫn chạy:', e?.message); guildSettings = await createGuildSettingsStore({ databaseUrl: '', legacy: legacyPreview }); }
 installAudioEnhancer(ffmpeg);
 
 // Kết hợp SoundCloudPlugin siêu nhẹ (cho tìm kiếm tên bài, SoundCloud & Spotify) cùng NativeYouTubePlugin SABR khởi tạo lười
@@ -328,7 +341,7 @@ function installSmartFallback(plugin, notifySynced) {
  };
 }
 
-// Plugin phát âm thanh gốc trực tiếp từ YouTube (HLS visionOS siêu tốc + SABR WebPO dự phòng, không đẩy sang SoundCloud làm lệch list).
+// Plugin phát YouTube công khai bằng HLS gốc; không dùng cookies, PoToken/SABR chống bot-check hoặc remap SoundCloud.
 const nativeYouTubePlugin = createNativeYouTubePlugin({
  ffmpegPath: ffmpeg,
  onTrackMetaSynced: syncedTrack => {
@@ -367,19 +380,19 @@ installSmartFallback(soundCloudPlugin, syncedTrack => {
 });
 
 // Bộ lưu trạng thái phòng thoại & danh sách nhạc tự động khôi phục khi bot bị reset hoặc cập nhật tính năng.
-const sessionStore = createRuntimeSessionStore();
+const sessionStore = createRuntimeSessionStore(onRender ? { filePath: null, backupFilePath: null } : {});
 
 // Tủ nhạc Yêu thích cá nhân theo từng người dùng (sao lưu cả đĩa cục bộ lẫn mã hóa đám mây Cloudflare).
-const favoritesStore = createFavoritesStore();
+const favoritesStore = createFavoritesStore(onRender ? { filePath: tempPath('favorites'), backupFilePath: tempPath('favorites-backup') } : {});
 
 // Bảng Vàng thống kê âm nhạc toàn máy chủ & Top DJ (sao lưu đĩa cục bộ + mã hóa đám mây Cloudflare).
-const statsStore = createStatsStore();
+const statsStore = createStatsStore(onRender ? { filePath: tempPath('stats'), backupFilePath: tempPath('stats-backup') } : {});
 
 // Tủ nhạc chung theo chủ đề của cả máy chủ (/mixtape, tối đa 5 tủ * 20 bài, sao lưu đám mây Cloudflare).
-const mixtapeStore = createMixtapeStore();
+const mixtapeStore = createMixtapeStore(onRender ? { filePath: tempPath('mixtapes'), backupFilePath: tempPath('mixtapes-backup') } : {});
 
 // Bộ chuyển đổi Video -> GIF nét cao 2-pass trên ổ tạm (an toàn tuyệt đối cho mốc 512MB RAM, hỗ trợ cả Server & DM).
-const videoToGifManager = createVideoToGifManager({ ffmpegPath: ffmpeg });
+const videoToGifManager = createVideoToGifManager({ ffmpegPath: ffmpeg, ...(onRender ? { tempBaseDir: os.tmpdir() } : {}) });
 
 // Bộ bảo vệ chống xóa cho tin nhắn /avatar: nếu bị xóa trên kênh chat sẽ tự động khôi phục lại ngay lập tức.
 const avatarGuard = createAvatarGuardManager({
@@ -429,22 +442,22 @@ const nowPlayingHub = createNowPlayingHub({
  deferInitialPush: true,
 });
 
-// Máy chủ HTTP nhẹ phục vụ Website "Now Playing" (/) + API thời gian thực (/api/now-playing) + kiểm tra sức khỏe (/healthz).
+// Express chung tiến trình bot: trang chủ cũ giữ nguyên, dashboard chỉ ở /dashboard.
 const app = express();
 app.disable('x-powered-by');
+app.get('/health', (_req, res) => res.status(client.isReady() ? 200 : 503).json(buildHealthPayload(client)));
 app.get('/healthz', (_req, res) => res.status(client.isReady() ? 200 : 503).json({ ready: client.isReady(), uptime: Math.floor(process.uptime()) }));
 nowPlayingHub.mountRoutes(app);
-const explicitPort = process.env.PORT || process.env.SERVER_PORT;
-let server = app.listen(Number(explicitPort || 3000), '0.0.0.0');
-server.on('error', e => {
- if (!explicitPort && e?.code === 'EADDRINUSE') {
-  console.warn('[http] Cổng 3000 đang bận, tự chuyển sang cổng trống.');
-  server = app.listen(0, '0.0.0.0');
-  server.on('error', e2 => console.warn('[http]', e2?.code ?? e2?.name ?? 'Lỗi'));
-  return;
- }
- fatal(e);
-});
+app.use('/dashboard/api', express.json({ limit: '8kb' }));
+mountDashboard(app, { client, manager, commands, settings: guildSettings });
+const explicitPort = process.env.PORT;
+let server = null;
+if (explicitPort) {
+ const port = Number(explicitPort);
+ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT phải là cổng TCP hợp lệ.');
+ server = app.listen(port, '0.0.0.0');
+ server.on('error', fatal);
+}
 
 let busy = false, closing = false;
 const cooldown = new Map();
@@ -1319,19 +1332,16 @@ manager.on('playerDestroy', player => {
  if (player.userdata) player.userdata.textChannel = null;
 });
 manager.on('playerError', (player, error, failedTrack) => {
- const rawMsg = String(error?.message ?? error ?? 'Lỗi không xác định').replace(/\s+/g, ' ').trim().slice(0, 220);
- const trackRef = failedTrack?.url || player?.queue?.currentTrack?.url || '';
- console.error(
-  '[lỗi-phát-nhạc]',
-  `${error?.name ?? 'Error'}: ${rawMsg}${trackRef ? ` (${trackRef})` : ''}`,
- );
-
+ const rawMsg = String(error?.message ?? error ?? 'Lỗi không xác định').replace(/https?:\/\/\S+/g, '[link]').replace(/\s+/g, ' ').trim().slice(0, 220);
+ console.error('[lỗi-phát-nhạc]', `${error?.name ?? 'Error'}: ${rawMsg}`);
+ const youtubeFailure = describeYouTubeFailure(error, failedTrack ?? player?.queue?.currentTrack);
  const ud = player?.userdata;
+ if (youtubeFailure && ud?.textChannel?.send) void ud.textChannel.send({ content: `⚠️ ${youtubeFailure}`, allowedMentions: { parse: [] } }).catch(() => {});
  const errStreak = (ud?.consecutiveTrackErrors ?? 0) + 1;
  if (ud) ud.consecutiveTrackErrors = errStreak;
 
  // Nếu danh sách phát vẫn còn bài kế tiếp (tối đa bỏ qua 3 bài lỗi liên tiếp), tự nhảy sang bài tiếp theo thay vì hủy cả list!
- if (!player?.destroyed && (player?.upcomingTracks?.length ?? 0) > 0 && errStreak <= 3) {
+ if (!youtubeFailure && !player?.destroyed && (player?.upcomingTracks?.length ?? 0) > 0 && errStreak <= 3) {
   console.warn(`[tự-chuyển-bài] Bỏ qua bài gặp sự cố (${errStreak}/3) để phát tiếp bài kế trong danh sách...`);
   void player.skip().catch(() => {});
   return;
@@ -1348,11 +1358,11 @@ manager.on('playerError', (player, error, failedTrack) => {
  } catch {}
  persistActiveSession(player, { immediate: true });
  if (ud?.stay247) {
-  void closeCurrentPanel(player, 'Nguồn bài hát gặp sự cố — Bot vẫn giữ kết nối kênh thoại 24/7.', { keepIdle247: true });
+  void closeCurrentPanel(player, youtubeFailure ?? 'Nguồn bài hát gặp sự cố — Bot vẫn giữ kết nối kênh thoại 24/7.', { keepIdle247: true });
   return;
  }
  scheduleIdleEndLeave(player);
- void closeCurrentPanel(player, '⚠️ Bài hát vừa chọn không thể phát (bị khóa vùng/ẩn) — Bot vẫn đang ở trong phòng, hãy mở bài khác nhé!');
+ void closeCurrentPanel(player, youtubeFailure ?? '⚠️ Bài hát vừa chọn không thể phát (bị khóa vùng/ẩn) — Bot vẫn đang ở trong phòng, hãy mở bài khác nhé!');
 });
 manager.on('error', () => console.error('[quản-lý-nhạc] lỗi'));
 
@@ -1422,7 +1432,7 @@ async function ensureVoiceSession({ guild, voiceChannel, textChannel, userId, in
     lastVoiceAlertAt: 0,
    },
    selfDeaf: true,
-   volume: 100,
+   volume: await guildSettings.get(guild.id).then(s => s.defaultVolume).catch(() => 100),
    quality: 'high',
    ffmpegPath: ffmpeg,
    lowPerformance: true,
@@ -2184,7 +2194,7 @@ async function drainPreviewQueue() {
  try {
   while (previewQueue.length && !closing) {
    const { message, plan } = previewQueue.shift();
-   if (!previewChannels.enabled(message.guildId, message.channelId)) continue;
+   if (!(await guildSettings.get(message.guildId).then(s => s.previewChannels.includes(message.channelId)).catch(() => false))) continue;
    const outcome = await relayFixedPreview(message, plan).catch(() => 'kept_original');
    if (outcome === 'missing_permissions') console.warn(`[preview-auto] Thiếu quyền webhook/tin nhắn tại kênh ${message.channelId}; giữ tin gốc.`);
    else if (outcome !== 'replaced') console.warn(`[preview-auto] Chưa nhận được embed hoặc Discord từ chối tại kênh ${message.channelId}; giữ tin gốc.`);
@@ -2192,11 +2202,15 @@ async function drainPreviewQueue() {
  } finally { previewWorkerBusy = false; }
 }
 client.on(Events.MessageCreate, message => {
- if (closing || !previewAutoEnabled || !previewChannels.enabled(message.guildId, message.channelId)) return;
+ if (closing || !previewAutoEnabled || !message.guildId) return;
  const plan = planAutoPreview(message);
  if (!plan || previewQueue.length >= 8) return;
- previewQueue.push({ message, plan });
- void drainPreviewQueue();
+ // Database là nguồn sự thật; bot đọc lại sau tối đa 3 giây, không restart.
+ void guildSettings.get(message.guildId).then(s => {
+  if (!s.previewChannels.includes(message.channelId) || previewQueue.length >= 8 || closing) return;
+  previewQueue.push({ message, plan });
+  void drainPreviewQueue();
+ }).catch(() => {});
 });
 
 client.on(Events.VoiceStateUpdate, (oldState, newState) => {
@@ -2673,29 +2687,24 @@ client.once(Events.ClientReady, async c => {
    .then(() => console.log('[khởi-động] Đã tự động xóa Interactions Endpoint URL cũ thành công.'))
    .catch(() => console.error('[CẢNH BÁO] Không thể tự xóa Interactions Endpoint URL. Hãy vào Discord Developer Portal -> General Information xóa trắng ô Interactions Endpoint URL rồi bấm Save Changes.'));
  }
- if (!autoRegister) return;
+ if (!deployCommands) return;
  try {
-  // Đăng ký riêng bộ lệnh BotDM (/announce, /gif & Đổi video sang GIF trong hộp thư riêng của Bot, contexts=[BotDM] nên không trùng ngoài Server).
-  await client.rest.put(Routes.applicationCommands(c.application.id), { body: dmCommands });
-  console.log(`[đồng-bộ-dm] ✅ Đã đăng ký ${dmCommands.length} lệnh cho hộp thư riêng (BotDM: /announce, /gif & Đổi sang GIF).`);
+  if (DEV_GUILD_ID || GUILD_ID) {
+   // Giữ chế độ server cũ (GUILD_ID) và DM global riêng; DEV_GUILD_ID ưu tiên khi thử nghiệm.
+   await client.rest.put(Routes.applicationCommands(c.application.id), { body: dmCommands });
+   await syncGuildCommands(c.application.id, DEV_GUILD_ID || GUILD_ID);
+   console.log(`[đồng-bộ] Đã đăng ký ${commands.length} lệnh vào guild thử nghiệm và ${dmCommands.length} lệnh DM.`);
+  } else {
+   // Một registry global duy nhất; /gif và /announce có context Guild + BotDM.
+   await client.rest.put(Routes.applicationCommands(c.application.id), { body: globalCommands });
+   // Dọn bản guild-scoped cũ của CHÍNH ứng dụng sau khi global đã tạo,
+   // để không che các bản cập nhật global trong server từng dùng bot.
+   await Promise.allSettled([...c.guilds.cache.keys()].slice(0, 5).map(gid => client.rest.put(Routes.applicationGuildCommands(c.application.id, gid), { body: [] })));
+   console.log(`[đồng-bộ] Đã đăng ký ${globalCommands.length} lệnh global (bao gồm DM).`);
+  }
  } catch (e) {
-  console.error('[đồng-bộ-dm-lỗi]', e?.code ?? e?.name ?? 'Error', e?.message ?? '');
+  console.error('[đồng-bộ-lỗi]', e?.code ?? e?.name ?? 'Error', e?.message ?? '');
  }
- try {
-  const targets = GUILD_ID ? [GUILD_ID] : [...c.guilds.cache.keys()].slice(0, 5);
-  await Promise.all(targets.map(gid => syncGuildCommands(c.application.id, gid)));
-  console.log(`[đồng-bộ] Đã cập nhật ${commands.length} lệnh máy chủ cho ${targets.length} máy chủ.`);
- } catch (e) {
-  console.error('[đồng-bộ-lỗi]', e?.name ?? 'Error', e?.message ?? '');
- }
-});
-
-client.on(Events.GuildCreate, guild => {
- if (!autoRegister || !client.application?.id) return;
- if (GUILD_ID ? guild.id !== GUILD_ID : client.guilds.cache.size > 5) return;
- syncGuildCommands(client.application.id, guild.id)
-  .then(() => console.log(`[đồng-bộ] Đã đăng ký ${commands.length} lệnh cho máy chủ mới ${guild.id}.`))
-  .catch(e => console.error('[đồng-bộ-lỗi]', e?.name ?? 'Error'));
 });
 
 let lastShardNoticeAt = 0;
@@ -4295,12 +4304,14 @@ client.on(Events.InteractionCreate, async i => {
   const action = i.options.getString('action', true);
   const selected = i.options.getChannel('channel') ?? i.channel;
   if (action === 'list') {
-   const ids = previewChannels.list(i.guildId);
+   const ids = (await guildSettings.get(i.guildId)).previewChannels;
    return await reply(ids.length ? `Kênh tự sửa link (${ids.length}/30): ${ids.map(id => `<#${id}>`).join(', ')}. ${previewAutoEnabled ? 'Tính năng đang chạy.' : 'Chưa chạy: bật Message Content intent trên Portal và PREVIEW_AUTO_ENABLED=1 trên Botkeep, rồi Restart.'}` : 'Chưa bật tự sửa cho kênh nào. Dùng `/previewconfig action:add` để chọn kênh.');
   }
   if (selected?.type !== ChannelType.GuildText || selected.guildId !== i.guildId) throw new Error('Chỉ chọn kênh chữ thường trong server này.');
   if (!['add', 'remove'].includes(action)) throw new Error('Thao tác không hợp lệ.');
-  const ids = previewChannels.update(i.guildId, selected.id, action === 'add');
+  const oldIds = (await guildSettings.get(i.guildId)).previewChannels;
+  const ids = action === 'add' ? [...new Set([...oldIds, selected.id])] : oldIds.filter(id => id !== selected.id);
+  await guildSettings.update(i.guildId, { previewChannels: ids }, i.user.id);
   return await reply(`${action === 'add' ? 'Đã chọn' : 'Đã bỏ'} ${selected} để tự sửa link. Hiện có ${ids.length}/30 kênh. ${previewAutoEnabled ? '' : 'Để bắt đầu tự sửa: bật Message Content intent trên Portal, đặt PREVIEW_AUTO_ENABLED=1 trên Botkeep rồi Restart.'}`);
  }
  // Xem trước công khai; giới hạn một lượt đồng thời để bảo vệ RAM.
@@ -5404,7 +5415,8 @@ async function shutdown(code = 0) {
   }
   nowPlayingHub.close();
   client.destroy();
-  server.close(() => process.exit(code));
+  void guildSettings.close?.();
+  if (server) server.close(() => process.exit(code)); else process.exit(code);
  } catch { process.exit(1); }
 }
 // Nhận diện đầy đủ cả lỗi mạng bọc bên trong TypeError: fetch failed -> err.cause và AggregateError của Node 22

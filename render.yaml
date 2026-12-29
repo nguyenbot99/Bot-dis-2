@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: zi-light-bot-dashboard
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: CLIENT_ID
+        sync: false
+      - key: CLIENT_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DASHBOARD_URL
+        sync: false
+      - key: AUTO_DEPLOY_COMMANDS
+        value: "true"
+      - key: PREVIEW_AUTO_ENABLED
+        value: "0"
+      - key: NOW_PLAYING_PUSH_URL
+        value: "off"
+      # DEV_GUILD_ID chỉ thêm trong Environment khi cần đăng ký lệnh nhanh ở server thử nghiệm.
+      # SUPPORT_URL tùy chọn; không có thì dashboard ẩn link hỗ trợ.
+      # PORT do Render tự cấp; không khai báo cứng trong blueprint.

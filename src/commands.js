@@ -41,7 +41,8 @@ const definitions = [
  ['savequeue', 'Đóng gói bài đang phát & toàn bộ hàng đợi thành Thẻ Phiên Nhạc để hôm sau mở lại 1 chạm'],
  ['webkey', 'Lấy mã PIN 6 số để điều khiển nhạc 2 chiều trực tiếp từ trên Website'],
  ['avatar', 'Soi ảnh đại diện gốc / Server / Banner 4K chống tự xóa & tự đăng lại nếu bị xóa'],
- ['preview', 'Xem trước link mạng xã hội và thử gửi ảnh hoặc video công khai'],
+ ['preview', 'Sửa embed link mạng xã hội, xem ảnh hoặc video trực tiếp khi khả thi'],
+ ['previewconfig', 'Bật, tắt hoặc xem kênh tự sửa link (quản trị server)'],
  ['gif', 'Chuyển đổi Video sang ảnh động GIF nét cao (cắt giây, tốc độ, chèn chữ Meme)'],
  ['spamtag', 'Réo tên (@tag) gọi bạn bè liên tục kèm nút Dừng ngay & Xóa sạch dấu vết (chỉ Chủ Bot)'],
  ['lock', 'Khóa kênh chat (hỗ trợ chế độ 📢 Kênh Thông Báo hiện nút Theo dõi y hệt mẫu, chỉ Chủ Bot)'],
@@ -160,7 +161,8 @@ export const HELP_CATEGORIES = Object.freeze([
   description: 'Xem các lệnh thuộc danh mục Tra cứu & Tiện ích',
   color: 0x34d399,
   items: [
-   ['`/preview` `url`', 'Xem trước link TikTok, Instagram, Facebook, YouTube, X và Reddit; thử gửi tệp khi hỗ trợ'],
+   ['`/preview` `url`', 'Sửa embed link xã hội, gửi ảnh/video khi tải được (dùng trong mọi kênh)'],
+   ['`/previewconfig` `action` `[channel]`', 'Quản trị viên chọn kênh tự sửa link; mặc định tắt, cần bật Message Content intent'],
    ['`/gif` `[video]` `[url]` `[caption]` `[speed]`', 'Đổi Video sang ảnh động **GIF nét cao** (cắt giây, tốc độ `0.25x–3x`, chèn chữ Meme — dùng cả trong DM!)'],
    ['`/avatar` `[user]` `[type]`', 'Soi Avatar gốc / Avatar Server / Banner **4K** đóng băng file thật & **chống xóa tự động**'],
    ['`/nowplaying`', 'Xem thẻ thông tin chi tiết bài hát đang phát hiện tại'],
@@ -326,7 +328,7 @@ export function buildHelpEmbed(botUser) {
    {
     name: '📋 Tiện ích, Quản trị Kênh & Bảng Vàng',
     value: [
-     '`/preview` `url` — Xem trước link mạng xã hội và thử gửi ảnh/video công khai',
+     '`/preview` `url` — Sửa embed và xem ảnh/video • `/previewconfig` — Chọn kênh tự sửa link',
      '`/gif` `[video]` `[caption]` — Chuyển Video sang **GIF nét cao** + chèn chữ Meme (Server & DM)',
      '`/avatar` `[user]` `[type]` — Soi Avatar/Banner 4K (đóng băng ảnh & chống xóa tự động)',
      '`/lock` • `/unlock` • `/announce` — Khóa kênh kiểu 📢 Theo dõi & Đăng bài bằng Bot *(Chủ Bot)*',
@@ -619,6 +621,13 @@ export const slashCommands = definitions.map(([name, description]) => {
  }
  if (name === 'preview') {
   c.addStringOption(o => o.setName('url').setDescription('Link bài đăng công khai cần xem trước').setRequired(true).setMaxLength(1500));
+ }
+ if (name === 'previewconfig') {
+  // Phân quyền ở cả Discord UI và handler, kể cả người khác gọi API trực tiếp.
+  c.setDefaultMemberPermissions('32'); // MANAGE_GUILD
+  c.addStringOption(o => o.setName('action').setDescription('Bật/tắt trong kênh được chọn hoặc xem các kênh đã bật').setRequired(true)
+   .addChoices({ name: 'Bật', value: 'add' }, { name: 'Tắt', value: 'remove' }, { name: 'Danh sách', value: 'list' }));
+  c.addChannelOption(o => o.setName('channel').setDescription('Kênh chữ cần bật/tắt (để trống = kênh hiện tại)').addChannelTypes(ChannelType.GuildText).setRequired(false));
  }
  if (name === 'playfile') {
   c.addAttachmentOption(o => o

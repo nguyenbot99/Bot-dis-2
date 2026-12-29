@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { getFixedPreviewUrl } from './previewAuto.js';
 
 const MAX_JSON = 512 * 1024;
 const MAX_MEDIA = 7 * 1024 * 1024;
@@ -11,6 +12,8 @@ const platformHosts = {
  'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'facebook.com': 'Facebook',
  'fb.watch': 'Facebook', 'youtube.com': 'YouTube', 'youtu.be': 'YouTube',
  'twitter.com': 'X', 'x.com': 'X', 'reddit.com': 'Reddit', 'redd.it': 'Reddit',
+ 'bsky.app': 'Bluesky', 'threads.net': 'Threads', 'threads.com': 'Threads',
+ 'pinterest.com': 'Pinterest', 'pixiv.net': 'Pixiv', 'tumblr.com': 'Tumblr',
 };
 const belongs = (host, root) => host === root || host.endsWith(`.${root}`);
 
@@ -20,9 +23,9 @@ export function parseSocialUrl(input) {
  if (url.protocol !== 'https:' || url.username || url.password || url.port) throw new Error('Chỉ nhận link HTTPS thông thường, không chứa tài khoản hoặc cổng tùy chỉnh.');
  const host = url.hostname.toLowerCase();
  const platform = Object.entries(platformHosts).find(([root]) => belongs(host, root))?.[1];
- if (!platform) throw new Error('Chỉ hỗ trợ link TikTok, Instagram, Facebook, YouTube, X/Twitter hoặc Reddit.');
- // Không chuyển các thông số theo dõi cho dịch vụ bên thứ ba; YouTube cần v/list và Facebook cần id/story.
- if (platform === 'TikTok' || platform === 'X' || platform === 'Instagram') url.search = '';
+ if (!platform) throw new Error('Chỉ hỗ trợ TikTok, Instagram, Facebook, YouTube, X, Reddit, Bluesky, Threads, Pinterest, Pixiv hoặc Tumblr.');
+ // Không chuyển thông số theo dõi cho dịch vụ bên thứ ba; YouTube cần v/list và Facebook cần v/story.
+ if (!['YouTube', 'Facebook'].includes(platform)) url.search = '';
  url.hash = '';
  return { platform, url: url.toString() };
 }
@@ -86,7 +89,7 @@ export function socialEmbedProxy(parsed) {
 
 export async function resolveSocialPreview(input, { fetchImpl = fetch } = {}) {
  const parsed = parseSocialUrl(input);
- const result = { ...parsed, title: `Bài đăng ${parsed.platform}`, author: '', media: null, source: null };
+ const result = { ...parsed, title: `Bài đăng ${parsed.platform}`, author: '', media: null, source: null, embedUrl: getFixedPreviewUrl(parsed.url) };
  try {
   if (parsed.platform === 'TikTok') {
    const endpoint = new URL('https://www.tikwm.com/api/');
@@ -109,8 +112,8 @@ export async function resolveSocialPreview(input, { fetchImpl = fetch } = {}) {
   } else if (parsed.platform === 'Instagram' || parsed.platform === 'Facebook') {
    const proxy = socialEmbedProxy(parsed);
    if (!proxy) return result;
-   result.embedUrl = proxy;
-   result.source = parsed.platform === 'Instagram' ? 'fxinstagram' : 'Facecot';
+   result.embedUrl = result.embedUrl ?? proxy;
+   result.source = parsed.platform === 'Instagram' ? 'InstaFix' : 'Facecot';
    const og = await readOpenGraph(proxy, fetchImpl);
    result.title = String(og['og:title'] || og['og:description'] || result.title).slice(0, 240);
    const video = og['og:video:secure_url'] || og['og:video'];
@@ -194,9 +197,10 @@ export function buildSocialPreviewPayload(result, { mediaFile = null, coverFile 
   footer: { text: `${isVideo ? 'Video được đính kèm phía trên' : result.coverOnly ? 'Chỉ có ảnh bìa, không có video gốc' : 'Xem bài gốc qua tiêu đề'}${result.source ? ` • Nguồn: ${result.source}` : ''}`.slice(0, 200) },
  };
  return {
-  // Không gửi link trần khi đã có tệp: tránh Discord tự sinh thêm khung xem trước.
-  content: !mediaFile ? `🔗 <${result.url}>${result.embedUrl ? `\n🌐 <${result.embedUrl}>` : ''}` : '',
-  embeds: [embed],
+  // Khi không thể đính kèm media, gửi MỘT link fixer (không <>): Discord mới tạo
+  // thẻ video/ảnh nhúng phát được. Tiêu đề thẻ bấm về bài gốc khi có file thật.
+  content: !mediaFile ? (result.embedUrl || result.url) : '',
+  embeds: mediaFile ? [embed] : [],
   allowedMentions: { parse: [] },
   ...(files.length ? { files } : {}),
  };

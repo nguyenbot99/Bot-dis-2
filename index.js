@@ -1,7 +1,7 @@
 import './src/initRuntime.js';
 import 'dotenv/config';
 import express from 'express';
-import { ActivityType, Client, Events, GatewayIntentBits, MessageFlags, Options, PermissionFlagsBits, Routes } from 'discord.js';
+import { ActivityType, ChannelType, Client, Events, GatewayIntentBits, MessageFlags, Options, PermissionFlagsBits, Routes } from 'discord.js';
 import { PlayerManager } from 'ziplayer';
 import ffmpeg from 'ffmpeg-static';
 import { isRecoverableNetworkOrStreamError } from './src/networkShield.js';
@@ -11,6 +11,7 @@ import { syncPlayerIcons } from './src/playerIcons.js';
 import { decorateBotReply } from './src/replyEmojis.js';
 import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
+import { createPreviewChannelStore, planAutoPreview, relayFixedPreview } from './src/previewAuto.js';
 import {
  ensureYouTubeVisitorSession,
  extractYouTubeVideoId,
@@ -116,6 +117,9 @@ import {
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 12)) throw new Error('Cần Node >=22.12.0');
 const { token: DISCORD_TOKEN, guildId: GUILD_ID, autoRegister } = resolveConfig(process.env);
+// Message Content là privileged intent: chỉ bật sau khi chủ bot kích hoạt trên Discord Developer Portal.
+const previewAutoEnabled = process.env.PREVIEW_AUTO_ENABLED === '1';
+const previewChannels = createPreviewChannelStore();
 installAudioEnhancer(ffmpeg);
 
 // Kết hợp SoundCloudPlugin siêu nhẹ (cho tìm kiếm tên bài, SoundCloud & Spotify) cùng NativeYouTubePlugin SABR khởi tạo lười
@@ -133,6 +137,7 @@ const client = new Client({
   GatewayIntentBits.GuildVoiceStates,
   GatewayIntentBits.GuildMessages,
   GatewayIntentBits.DirectMessages,
+  ...(previewAutoEnabled ? [GatewayIntentBits.MessageContent] : []),
  ],
  allowedMentions: { parse: [] },
  rest: {
@@ -2171,6 +2176,28 @@ idle247WatchTimer.unref?.();
 
 // Theo dõi biến động kênh thoại: phát hiện bị tắt mic (Server Mute / Stage), bị kick khỏi phòng, chuyển kênh AFK, hoặc kênh trống.
 let socialPreviewBusy = false;
+const previewQueue = [];
+let previewWorkerBusy = false;
+async function drainPreviewQueue() {
+ if (previewWorkerBusy) return;
+ previewWorkerBusy = true;
+ try {
+  while (previewQueue.length && !closing) {
+   const { message, plan } = previewQueue.shift();
+   if (!previewChannels.enabled(message.guildId, message.channelId)) continue;
+   const outcome = await relayFixedPreview(message, plan).catch(() => 'kept_original');
+   if (outcome === 'missing_permissions') console.warn(`[preview-auto] Thiếu quyền webhook/tin nhắn tại kênh ${message.channelId}; giữ tin gốc.`);
+   else if (outcome !== 'replaced') console.warn(`[preview-auto] Chưa nhận được embed hoặc Discord từ chối tại kênh ${message.channelId}; giữ tin gốc.`);
+  }
+ } finally { previewWorkerBusy = false; }
+}
+client.on(Events.MessageCreate, message => {
+ if (closing || !previewAutoEnabled || !previewChannels.enabled(message.guildId, message.channelId)) return;
+ const plan = planAutoPreview(message);
+ if (!plan || previewQueue.length >= 8) return;
+ previewQueue.push({ message, plan });
+ void drainPreviewQueue();
+});
 
 client.on(Events.VoiceStateUpdate, (oldState, newState) => {
  if (closing) return;
@@ -2618,6 +2645,7 @@ async function restorePersistedSessionsOnStartup(readyClient, gatewayFallback = 
 
 client.once(Events.ClientReady, async c => {
  console.log(`[khởi-động] Đã đăng nhập: ${c.user.tag}`);
+ console.log(`[preview-auto] ${previewAutoEnabled ? 'Đã bật' : 'Chưa bật'} tự sửa link; /preview vẫn dùng được. ${previewAutoEnabled ? '' : 'Cần Message Content intent trên Portal và PREVIEW_AUTO_ENABLED=1 trên Botkeep.'}`);
  const gatewayFallback = captureGatewayFallbackSessions(c);
  updateBotPresence(null);
  void restorePersistedSessionsOnStartup(c, gatewayFallback);
@@ -4259,7 +4287,23 @@ client.on(Events.InteractionCreate, async i => {
  const reply = content => i.editReply({ content: decorateBotReply(content), allowedMentions: { parse: [] } });
  let ownsLock = false;
  try {
-  // Xem trước công khai; giới hạn một lượt đồng thời để bảo vệ RAM.
+ // Cài đặt tự sửa chỉ dành cho người có quyền Manage Server.
+ if (i.commandName === 'previewconfig') {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  if (!i.guildId || !i.memberPermissions?.has(PermissionFlagsBits.ManageGuild))
+   throw new Error('Chỉ người có quyền Quản lý server được cài kênh tự sửa link.');
+  const action = i.options.getString('action', true);
+  const selected = i.options.getChannel('channel') ?? i.channel;
+  if (action === 'list') {
+   const ids = previewChannels.list(i.guildId);
+   return await reply(ids.length ? `Kênh tự sửa link (${ids.length}/30): ${ids.map(id => `<#${id}>`).join(', ')}. ${previewAutoEnabled ? 'Tính năng đang chạy.' : 'Chưa chạy: bật Message Content intent trên Portal và PREVIEW_AUTO_ENABLED=1 trên Botkeep, rồi Restart.'}` : 'Chưa bật tự sửa cho kênh nào. Dùng `/previewconfig action:add` để chọn kênh.');
+  }
+  if (selected?.type !== ChannelType.GuildText || selected.guildId !== i.guildId) throw new Error('Chỉ chọn kênh chữ thường trong server này.');
+  if (!['add', 'remove'].includes(action)) throw new Error('Thao tác không hợp lệ.');
+  const ids = previewChannels.update(i.guildId, selected.id, action === 'add');
+  return await reply(`${action === 'add' ? 'Đã chọn' : 'Đã bỏ'} ${selected} để tự sửa link. Hiện có ${ids.length}/30 kênh. ${previewAutoEnabled ? '' : 'Để bắt đầu tự sửa: bật Message Content intent trên Portal, đặt PREVIEW_AUTO_ENABLED=1 trên Botkeep rồi Restart.'}`);
+ }
+ // Xem trước công khai; giới hạn một lượt đồng thời để bảo vệ RAM.
  if (i.commandName === 'preview') {
   await i.deferReply();
   if (socialPreviewBusy) return await i.editReply({ content: '⏳ Đang xử lý một link khác, bạn thử lại sau nhé.', allowedMentions: { parse: [] } });

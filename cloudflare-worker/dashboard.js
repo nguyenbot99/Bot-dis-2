@@ -1,6 +1,6 @@
 // Dashboard trên cùng origin Cloudflare Worker với Now Playing; không sử dụng API nhạc công khai để quản trị.
 const API = 'https://discord.com/api/v10';
-const RAW = 'https://raw.githubusercontent.com/nguyenbot99/Bot-dis-2/main/dashboard/';
+const RAW = 'https://raw.githubusercontent.com/nguyenbot99/Bot-dis-2/refs/heads/main/dashboard/';
 const ID = /^\d{17,22}$/;
 // Chỉ công bố tên mục chưa đạt; không trả giá trị/độ dài secret, token hoặc ID.
 export function dashboardSetupMissing(env = {}) {

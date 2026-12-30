@@ -12,8 +12,9 @@ const BaseDO = await import('cloudflare:workers')
       },
   );
 
+// Đường dẫn ref đầy đủ tránh cache nhánh /main/ trả HTML cũ dù GitHub đã nhận commit mới.
 const UI_URL =
-  'https://raw.githubusercontent.com/nguyenbot99/Bot-dis-2/main/web/index.html';
+  'https://raw.githubusercontent.com/nguyenbot99/Bot-dis-2/refs/heads/main/web/index.html';
 
 let memoryState = null;
 let memoryPairedSecret = null;

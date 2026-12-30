@@ -4,6 +4,13 @@
   "compatibility_date": "2025-10-01",
   "workers_dev": true,
   "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DASHBOARD_DB",
+      "database_name": "music-bot-db",
+      "database_id": "73eb943e-c78e-4a5f-8292-b33916b7299d"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

@@ -117,6 +117,12 @@ export function serializeNowPlayingState({ player, client, overrides = {} } = {}
  const avatarUrl = typeof botUser?.displayAvatarURL === 'function'
   ? safeHttpUrl(botUser.displayAvatarURL({ extension: 'png', size: 128 }))
   : null;
+ // Web công khai chỉ hiển thị máy chủ của phiên nhạc hiện tại, không liệt kê mọi guild của bot.
+ const activeGuild = player?.guildId ? client?.guilds?.cache?.get(player.guildId) : null;
+ const server = activeGuild ? {
+  name: cleanText(activeGuild.name ?? 'Máy chủ Discord', 80),
+  iconUrl: safeHttpUrl(activeGuild.iconURL?.({ extension: 'png', size: 128 })),
+ } : null;
 
  const hasTrackOverride = Object.prototype.hasOwnProperty.call(overrides, 'track');
  const rawTrack = hasTrackOverride
@@ -210,6 +216,7 @@ export function serializeNowPlayingState({ player, client, overrides = {} } = {}
    name: cleanText(botUser?.username ?? 'Discord Music Bot', 45),
    avatarUrl,
   },
+  server,
   status,
   statusLabel,
   reason: overrides.reason ? cleanText(overrides.reason, 140) : null,

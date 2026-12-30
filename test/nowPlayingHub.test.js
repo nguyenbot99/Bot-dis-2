@@ -56,7 +56,11 @@ test('serializeNowPlayingState formats playing, paused, muted, and sanitizes uns
   },
   guilds: {
    cache: new Map([
-    ['g1', { channels: { cache: new Map([['vc1', { name: 'Phòng Nhạc Chill' }]]) } }],
+    ['g1', {
+     name: 'ZI LIGHT Music',
+     iconURL: () => 'https://cdn.discordapp.com/icons/g1/icon.png',
+     channels: { cache: new Map([['vc1', { name: 'Phòng Nhạc Chill' }]]) },
+    }],
    ]),
   },
  };
@@ -64,6 +68,7 @@ test('serializeNowPlayingState formats playing, paused, muted, and sanitizes uns
  const snap = serializeNowPlayingState({ player: fakePlayer, client: fakeClient });
  assert.equal(snap.status, 'playing');
  assert.equal(snap.voiceChannelName, 'Phòng Nhạc Chill');
+ assert.deepEqual(snap.server, { name: 'ZI LIGHT Music', iconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png' });
  assert.equal(snap.track.title, 'Nơi Này Có Anh');
  assert.equal(snap.track.author, 'Sơn Tùng M-TP');
  assert.equal(snap.track.artworkUrl, 'https://i1.sndcdn.com/artworks-abc-t500x500.jpg');
@@ -80,6 +85,23 @@ test('serializeNowPlayingState formats playing, paused, muted, and sanitizes uns
   overrides: { voiceMuted: true, muteReason: 'server_mute' },
  });
  assert.equal(mutedSnap.status, 'muted');
+});
+
+test('server icon tracks active player, hides without a player, and rejects unsafe icon URLs', () => {
+ const guilds = new Map([
+  ['g1', { name: 'Server A', iconURL: () => 'https://cdn.discordapp.com/icons/1/a.png' }],
+  ['g2', { name: '<img src=x onerror=alert(1)>', iconURL: () => 'javascript:alert(1)' }],
+  ['g3', { name: 'Server không có icon', iconURL: () => null }],
+ ]);
+ const client = { isReady: () => true, guilds: { cache: guilds } };
+ assert.equal(serializeNowPlayingState({ client }).server, null);
+ assert.deepEqual(serializeNowPlayingState({ player: { guildId: 'g1' }, client }).server,
+  { name: 'Server A', iconUrl: 'https://cdn.discordapp.com/icons/1/a.png' });
+ assert.deepEqual(serializeNowPlayingState({ player: { guildId: 'g2' }, client }).server,
+  { name: 'img src=x onerror=alert1', iconUrl: null });
+ assert.deepEqual(serializeNowPlayingState({ player: { guildId: 'g3' }, client }).server,
+  { name: 'Server không có icon', iconUrl: null });
+ assert.equal(serializeNowPlayingState({ player: { guildId: 'unknown' }, client }).server, null);
 });
 
 test('createNowPlayingHub serves HTML, JSON API, real-time SSE updates, and outbound push', async () => {
@@ -215,6 +237,7 @@ test('Cloudflare Worker relay enforces secret on POST and serves live HTML + JSO
     status: 'playing',
     statusLabel: '▶️ Đang phát nhạc',
     serverTimeMs: Date.now() - 2000,
+    server: { name: 'ZI LIGHT Music', iconUrl: 'https://cdn.discordapp.com/icons/1/icon.png' },
     track: { title: 'Chúng Ta Của Hiện Tại', author: 'Sơn Tùng M-TP', positionMs: 10000, durationMs: 300000 },
     upcoming: [],
     history: [],
@@ -229,6 +252,7 @@ test('Cloudflare Worker relay enforces secret on POST and serves live HTML + JSO
  const getApi = await workerModule.fetch(new Request('https://demo.workers.dev/api/now-playing'), env, ctx);
  assert.equal(getApi.status, 200);
  const json = await getApi.json();
+ assert.deepEqual(json.server, { name: 'ZI LIGHT Music', iconUrl: 'https://cdn.discordapp.com/icons/1/icon.png' });
  assert.equal(json.track.title, 'Chúng Ta Của Hiện Tại');
  assert.ok(json.track.positionMs >= 11500);
 

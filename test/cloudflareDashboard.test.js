@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canManage, handleDashboard, openSession, sealSession, validateSettings } from '../cloudflare-worker/dashboard.js';
+import { canManage, dashboardSetupMissing, handleDashboard, openSession, sealSession, validateSettings } from '../cloudflare-worker/dashboard.js';
 import { resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
 
 const gid = '223456789012345678', uid = '323456789012345678';
@@ -30,10 +30,18 @@ test('setting và phân quyền theo server; worker không áp CORS công khai c
  assert.equal(unauth.headers.get('access-control-allow-origin'), null);
  const noCookie = await handleDashboard(req('/dashboard/api/me'), env);
  assert.equal(noCookie.status, 401);
- const incomplete = { ...env, DASHBOARD_DB: undefined };
+ const incomplete = { ...env, DASHBOARD_DB: undefined, NOW_PLAYING_PUSH_SECRET: 'sensitive-but-short' };
+ assert.deepEqual(dashboardSetupMissing(incomplete), ['DASHBOARD_DB', 'NOW_PLAYING_PUSH_SECRET']);
  const login = await handleDashboard(req('/dashboard/login'), incomplete);
  assert.equal(login.status, 302);
  assert.equal(login.headers.get('location'), '/dashboard?setup=1');
+ const status = await handleDashboard(req('/dashboard/api/setup-status'), incomplete);
+ const statusText = await status.text();
+ assert.equal(status.status, 200);
+ assert.deepEqual(JSON.parse(statusText), { ready: false, missing: ['DASHBOARD_DB', 'NOW_PLAYING_PUSH_SECRET'] });
+ assert.equal(statusText.includes('sensitive-but-short'), false);
+ assert.equal(status.headers.get('access-control-allow-origin'), null);
+ assert.deepEqual(await (await handleDashboard(req('/dashboard/api/setup-status'), env)).json(), { ready: true });
  const api = await handleDashboard(req('/dashboard/api/me'), incomplete);
  assert.equal(api.status, 503);
  assert.equal(api.headers.get('access-control-allow-origin'), null);

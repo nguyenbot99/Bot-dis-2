@@ -2,6 +2,17 @@
 const API = 'https://discord.com/api/v10';
 const RAW = 'https://raw.githubusercontent.com/nguyenbot99/Bot-dis-2/main/dashboard/';
 const ID = /^\d{17,22}$/;
+// Chỉ công bố tên mục chưa đạt; không trả giá trị/độ dài secret, token hoặc ID.
+export function dashboardSetupMissing(env = {}) {
+ const missing = [];
+ if (!env.DASHBOARD_DB) missing.push('DASHBOARD_DB');
+ if (!ID.test(env.CLIENT_ID || '')) missing.push('CLIENT_ID');
+ if (String(env.CLIENT_SECRET || '').length < 8) missing.push('CLIENT_SECRET');
+ if (String(env.SESSION_SECRET || '').length < 32) missing.push('SESSION_SECRET');
+ if (String(env.BOT_TOKEN || '').length < 30) missing.push('BOT_TOKEN');
+ if (String(env.NOW_PLAYING_PUSH_SECRET || '').length < 24) missing.push('NOW_PLAYING_PUSH_SECRET');
+ return missing;
+}
 const defaults = { previewChannels: [], defaultVolume: 100 };
 const fields = [
  { key: 'previewChannels', label: 'Kênh tự sửa embed', type: 'channels', description: 'Chỉ tự sửa link tại kênh được chọn; cần bật PREVIEW_AUTO_ENABLED.' },
@@ -133,7 +144,10 @@ export async function handleDashboard(request, env) {
    }
    return fail(404, 'Không tìm thấy API bot.');
   }
-  const enabled = Boolean(db && ID.test(env.CLIENT_ID || '') && String(env.CLIENT_SECRET || '').length >= 8 && String(env.SESSION_SECRET || '').length >= 32 && String(env.BOT_TOKEN || '').length >= 30 && String(env.NOW_PLAYING_PUSH_SECRET || '').length >= 24);
+  const missing = dashboardSetupMissing(env), enabled = missing.length === 0;
+  if (path === '/dashboard/api/setup-status' && method === 'GET') {
+   return security(json(enabled ? { ready: true } : { ready: false, missing }));
+  }
   if (path === '/dashboard' || path === '/dashboard/') return security(await asset('index.html', 'text/html; charset=utf-8'));
   if (path === '/dashboard/style.css') return security(await asset('style.css', 'text/css; charset=utf-8'));
   if (path === '/dashboard/app.js') return security(await asset('app.js', 'text/javascript; charset=utf-8'));

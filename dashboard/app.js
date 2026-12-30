@@ -18,10 +18,17 @@ function intro() {
  box.append(el('p', '', 'Dùng tài khoản Discord có quyền Quản lý server. Dashboard chỉ hiển thị những server có bot.'));
  const link = el('a', 'primary', 'Đăng nhập với Discord ↗'); link.href = '/dashboard/login'; box.append(link); content.append(box);
 }
-function setupRequired() {
+async function setupRequired() {
  content.replaceChildren(); toast('');
  const box = card('Dashboard chưa được kích hoạt');
- box.append(el('p', '', 'Web nghe nhạc vẫn hoạt động. Đăng nhập chỉ dùng được sau khi chủ bot gắn cơ sở dữ liệu D1 và cấu hình Discord OAuth/khóa bảo mật trong Cloudflare. Không cần Render.'));
+ box.append(el('p', '', 'Web nghe nhạc vẫn hoạt động. Một mục cấu hình Cloudflare chưa sẵn sàng; không cần Render.'));
+ try {
+  const response = await fetch('/dashboard/api/setup-status', { credentials: 'same-origin', cache: 'no-store' });
+  const status = response.ok ? await response.json() : null;
+  if (status?.ready === false && Array.isArray(status.missing) && status.missing.length) {
+   box.append(el('p', 'setup-missing', `Cần kiểm tra (chỉ hiện TÊN mục, không hiện giá trị bí mật): ${status.missing.join(', ')}`));
+  }
+ } catch { /* Worker chưa cập nhật: vẫn để hướng dẫn chung. */ }
  const guide = el('a', 'primary', 'Xem hướng dẫn kích hoạt ↗');
  guide.href = 'https://github.com/nguyenbot99/Bot-dis-2/blob/main/docs/CLOUDFLARE-DASHBOARD.md';
  guide.target = '_blank'; guide.rel = 'noopener noreferrer';
@@ -119,7 +126,7 @@ $('logout').addEventListener('click', async () => {
   select.replaceChildren(); for (const guild of me.guilds) { const opt = el('option', '', guild.name); opt.value = guild.id; select.append(opt); }
   select.disabled = !me.guilds.length; await render();
  } catch (e) {
-  if (/Dashboard chưa cấu hình/.test(e.message) || new URLSearchParams(location.search).has('setup')) setupRequired();
+  if (/Dashboard chưa cấu hình/.test(e.message)) await setupRequired();
   else { intro(); if (!/Phiên đăng nhập/.test(e.message)) toast(e.message, true); }
  }
 })();

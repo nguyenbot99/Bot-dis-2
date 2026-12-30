@@ -109,7 +109,7 @@ test('OAuth, phân quyền từng API, CSRF, guild isolation, nhạc và registr
   env: { CLIENT_ID: clientId, CLIENT_SECRET: 'fake-secret-only', SESSION_SECRET: secret, DASHBOARD_URL: 'https://dashboard.example' },
   fetchImpl: async url => {
    if (String(url).endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'test-token', scope: 'identify guilds', expires_in: 3600 }), { status: 200 });
-   if (String(url).endsWith('/users/@me/guilds')) return new Response(JSON.stringify([{ id: guildId, name: 'Allowed', permissions: '32' }, { id: otherId, name: 'Forbidden', permissions: '32' }]));
+   if (String(url).endsWith('/users/@me/guilds')) return new Response(JSON.stringify([{ id: guildId, name: 'Allowed', icon: 'abc123icon', permissions: '32' }, { id: otherId, name: 'Forbidden', permissions: '32' }]));
    if (String(url).endsWith('/users/@me')) return new Response(JSON.stringify({ id: owner }));
    throw new Error('Unexpected request');
   } });
@@ -131,6 +131,7 @@ test('OAuth, phân quyền từng API, CSRF, guild isolation, nhạc và registr
   const headers = { cookie: sid };
   const me = await (await fetch(`${base}/dashboard/api/me`, { headers })).json();
   assert.deepEqual(me.guilds.map(g => g.id), [guildId]);
+  assert.equal(me.guilds[0].icon, 'abc123icon');
   const denied = await fetch(`${base}/dashboard/api/guilds/${otherId}/settings`, { headers }); assert.equal(denied.status, 403);
   const deniedWrite = await fetch(`${base}/dashboard/api/guilds/${otherId}/settings`, { method: 'PATCH', headers: { ...headers, origin: 'https://dashboard.example', 'x-csrf-token': me.csrf, 'content-type': 'application/json' }, body: '{}' });
   assert.equal(deniedWrite.status, 403); assert.equal(writes, 0);

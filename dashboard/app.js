@@ -1,6 +1,11 @@
 const $ = id => document.getElementById(id);
 const content = $('content');
 const select = $('guildSelect');
+const picker = $('guildPicker');
+const pickerButton = $('guildPickerButton');
+const pickerMenu = $('guildPickerMenu');
+const pickerName = $('guildPickerName');
+let pickerAvatar = $('guildPickerAvatar');
 let me = null, page = 'overview', timer = null;
 function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; }
 function card(title) { const box = el('article', 'card'); if (title) box.append(el('h2', '', title)); return box; }
@@ -12,6 +17,62 @@ async function api(url, options = {}) {
  return data;
 }
 function currentGuild() { return select.value; }
+function guildIconUrl(guild) {
+ const icon = String(guild?.icon ?? '');
+ if (!/^\d{17,22}$/.test(String(guild?.id ?? '')) || !/^[a-z0-9_]+$/i.test(icon)) return null;
+ const extension = icon.startsWith('a_') ? 'gif' : 'webp';
+ return `https://cdn.discordapp.com/icons/${guild.id}/${encodeURIComponent(icon)}.${extension}?size=64`;
+}
+function guildInitials(name) {
+ const initials = String(name ?? '').trim().split(/\s+/).map(word => [...word].find(ch => /[\p{L}\p{N}]/u.test(ch)) ?? '').join('').slice(0, 2).toUpperCase();
+ return initials || ([...String(name ?? '').trim()][0] ?? 'S');
+}
+function createGuildAvatar(guild) {
+ const avatar = el('span', 'guild-avatar'), url = guildIconUrl(guild);
+ if (url) {
+  const img = el('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+  img.addEventListener('error', () => { avatar.classList.add('guild-avatar-fallback'); avatar.replaceChildren(document.createTextNode(guildInitials(guild?.name))); }, { once: true });
+  avatar.append(img);
+ } else { avatar.classList.add('guild-avatar-fallback'); avatar.textContent = guildInitials(guild?.name); }
+ return avatar;
+}
+function selectedGuild() { return me?.guilds?.find(guild => guild.id === select.value) ?? null; }
+function setGuildPickerOpen(open, focusItem = false) {
+ const shouldOpen = Boolean(open && !pickerButton.disabled && pickerMenu.childElementCount);
+ pickerMenu.hidden = !shouldOpen;
+ pickerButton.setAttribute('aria-expanded', String(shouldOpen));
+ picker.classList.toggle('open', shouldOpen);
+ if (shouldOpen && focusItem) (pickerMenu.querySelector('[aria-selected="true"]') ?? pickerMenu.querySelector('.guild-picker-option'))?.focus();
+}
+function syncGuildPicker() {
+ const guild = selectedGuild(), avatar = createGuildAvatar(guild ?? { name: '?' });
+ avatar.id = 'guildPickerAvatar'; avatar.setAttribute('aria-hidden', 'true'); pickerAvatar.replaceWith(avatar); pickerAvatar = avatar;
+ pickerName.textContent = guild?.name ?? (me ? 'Chưa có server khả dụng' : 'Đăng nhập để chọn');
+ pickerButton.disabled = !guild;
+ pickerButton.title = guild ? `Server đang chọn: ${guild.name}` : pickerName.textContent;
+ pickerMenu.querySelectorAll('.guild-picker-option').forEach(item => {
+  const active = item.dataset.guildId === select.value;
+  item.classList.toggle('selected', active); item.setAttribute('aria-selected', String(active));
+  const check = item.querySelector('.guild-picker-check'); if (check) check.textContent = active ? '✓' : '';
+ });
+ if (pickerButton.disabled) setGuildPickerOpen(false);
+}
+function renderGuildPicker() {
+ pickerMenu.replaceChildren();
+ for (const guild of me?.guilds ?? []) {
+  const item = el('button', 'guild-picker-option'); item.type = 'button'; item.dataset.guildId = guild.id;
+  item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(guild.id === select.value));
+  item.append(createGuildAvatar(guild), el('span', 'guild-picker-option-name', guild.name), el('span', 'guild-picker-check', guild.id === select.value ? '✓' : ''));
+  item.addEventListener('click', () => chooseGuild(guild.id));
+  pickerMenu.append(item);
+ }
+ syncGuildPicker();
+}
+function chooseGuild(id) {
+ setGuildPickerOpen(false);
+ if (select.value !== id) { select.value = id; select.dispatchEvent(new Event('change', { bubbles: true })); }
+ else syncGuildPicker();
+}
 function matchesSettings(actual, expected) {
  return Number(actual?.defaultVolume) === expected.defaultVolume &&
   Array.isArray(actual?.previewChannels) && actual.previewChannels.length === expected.previewChannels.length &&
@@ -131,7 +192,22 @@ async function render() {
  if (page === 'music') timer = setInterval(() => { if (!document.hidden && page === 'music') loadMusic().catch(e => toast(e.message, true)); }, 8000);
 }
 document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => { page = button.dataset.page; void render(); }));
-select.addEventListener('change', () => void render());
+select.addEventListener('change', () => { syncGuildPicker(); void render(); });
+pickerButton.addEventListener('click', () => setGuildPickerOpen(pickerMenu.hidden));
+pickerButton.addEventListener('keydown', event => {
+ if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setGuildPickerOpen(true, true); }
+});
+pickerMenu.addEventListener('keydown', event => {
+ const items = [...pickerMenu.querySelectorAll('.guild-picker-option')], index = items.indexOf(document.activeElement);
+ if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+ if (event.key === 'Home') { event.preventDefault(); items[0]?.focus(); }
+ if (event.key === 'End') { event.preventDefault(); items.at(-1)?.focus(); }
+});
+picker.addEventListener('keydown', event => {
+ if (event.key === 'Escape' && !pickerMenu.hidden) { event.preventDefault(); setGuildPickerOpen(false); pickerButton.focus(); }
+});
+picker.addEventListener('focusout', event => { if (!picker.contains(event.relatedTarget)) setGuildPickerOpen(false); });
+document.addEventListener('click', event => { if (!picker.contains(event.target)) setGuildPickerOpen(false); });
 $('logout').addEventListener('click', async () => {
  try { await api('/logout', { method: 'POST', headers: { 'X-CSRF-Token': me.csrf } }); } catch {} location.assign('/dashboard');
 });
@@ -139,7 +215,7 @@ $('logout').addEventListener('click', async () => {
  try {
   me = await api('/me'); $('userTag').textContent = 'ID ' + me.id; $('logout').hidden = false;
   select.replaceChildren(); for (const guild of me.guilds) { const opt = el('option', '', guild.name); opt.value = guild.id; select.append(opt); }
-  select.disabled = !me.guilds.length; await render();
+  select.disabled = !me.guilds.length; renderGuildPicker(); await render();
  } catch (e) {
   if (/Dashboard chưa cấu hình/.test(e.message)) await setupRequired();
   else { intro(); if (!/Phiên đăng nhập/.test(e.message)) toast(e.message, true); }

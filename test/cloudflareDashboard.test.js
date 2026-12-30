@@ -58,7 +58,7 @@ test('Worker lọc guild theo OAuth + heartbeat, chặn truy cập chéo và CSR
   }, async all() { return { results: [] }; } }; } } };
  const original = globalThis.fetch;
  globalThis.fetch = async url => {
-  if (String(url).endsWith('/users/@me/guilds')) return Response.json([{ id: gid, permissions: '32', name: 'Test' }, { id: wrong, permissions: '32', name: 'Other' }]);
+  if (String(url).endsWith('/users/@me/guilds')) return Response.json([{ id: gid, permissions: '32', name: 'Test', icon: 'def456icon' }, { id: wrong, permissions: '32', name: 'Other' }]);
   if (String(url).endsWith('/guilds/' + gid)) return Response.json({ id: gid });
   if (String(url).endsWith('/guilds/' + gid + '/channels')) return Response.json([]);
   throw Error('Network request not mocked');
@@ -68,7 +68,9 @@ test('Worker lọc guild theo OAuth + heartbeat, chặn truy cập chéo và CSR
   const headers = { Cookie: `dash_sid=${sid}` };
   const me = await handleDashboard(req('/dashboard/api/me', { headers }), env);
   assert.equal(me.status, 200);
-  assert.deepEqual((await me.json()).guilds.map(g => g.id), [gid]);
+  const meBody = await me.json();
+  assert.deepEqual(meBody.guilds.map(g => g.id), [gid]);
+  assert.equal(meBody.guilds[0].icon, 'def456icon');
   assert.equal((await handleDashboard(req(`/dashboard/api/guilds/${wrong}/settings`, { headers }), env)).status, 403);
   assert.equal((await handleDashboard(req(`/dashboard/api/guilds/${gid}/settings`, { headers }), env)).status, 200);
   const rejected = await handleDashboard(req(`/dashboard/api/guilds/${gid}/settings`, { method: 'PATCH', headers: { ...headers, Origin: 'https://evil.example', 'X-CSRF-Token': 'csrf-token' }, body: '{}' }), env);

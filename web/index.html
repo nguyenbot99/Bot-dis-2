@@ -1756,6 +1756,83 @@
       .actions-row :is(.listen-btn, .stage-open-btn, .tool-btn, .open-link-btn),
       .remote-act-btn, .remote-primary-btn { transition: none; animation: none; }
     }
+
+    /* ZI LIGHT / thiết kế nhất quán: ít hiệu ứng trang trí, ưu tiên trạng thái nhạc và nút thật. */
+    :root {
+      --bg-base: #0c1118;
+      --card-bg: rgba(21, 28, 37, .96);
+      --card-border: rgba(210, 222, 234, .13);
+      --surface-soft: rgba(210, 222, 234, .055);
+      --surface-hover: rgba(210, 222, 234, .11);
+      --text-main: #f3f5f8;
+      --text-sub: #b4bfcb;
+      --text-muted: #93a0b0;
+      --accent: #ac93ef;
+      --accent-2: #dca3b9;
+      --green: #75d7ae;
+      --amber: #f8c67d;
+      --radius-xl: 16px;
+      --radius-lg: 11px;
+      --radius-md: 8px;
+      --shadow: 0 12px 36px rgba(0, 0, 0, .16);
+    }
+    .ambient-art { filter: blur(80px) saturate(1.15) brightness(.26); }
+    .ambient-glow {
+      background: linear-gradient(180deg, rgba(12,17,24,.60), rgba(12,17,24,.93));
+    }
+    .page-wrap { gap: 16px; }
+    .topbar { border-radius: 14px; padding: 13px 17px; background: #151c25; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .bot-avatar { background: #ac93ef; border-color: rgba(210,222,234,.22); border-radius: 10px; }
+    .brand-name { letter-spacing: -.015em; }
+    .brand-sub { font-size: .75rem; }
+    .pill { border-radius: 8px; background: #202936; font-variant-numeric: tabular-nums; }
+    .glass-card { background: var(--card-bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow); }
+    .main-grid { gap: 16px; }
+    .hero-card { border-top: 2px solid #ac93ef; }
+    .hero-card::before, .side-card::before {
+      display: block; color: #b9a5ee; font-size: .67rem; font-weight: 800;
+      letter-spacing: .16em; line-height: 1.4;
+    }
+    .hero-card::before { content: "01 / ĐANG PHÁT"; }
+    .side-card::before { content: "02 / HÀNG ĐỢI & ĐIỀU KHIỂN"; }
+    .artwork-box { border-radius: 13px; background: #1a2230; box-shadow: 0 10px 25px rgba(0,0,0,.27); }
+    .track-title { font-size: clamp(1.5rem, 2.8vw, 2.2rem); font-weight: 770; letter-spacing: -.035em; }
+    .track-author { color: var(--text-sub); }
+    .status-badge, .source-badge { border-radius: 7px; }
+    .actions-row .listen-btn, .actions-row .listen-btn.waiting {
+      background: #ac93ef; border-color: #ac93ef; color: #171221; box-shadow: none;
+    }
+    .actions-row .listen-btn.active { background: #197d69; border-color: #43b99a; color: white; box-shadow: none; }
+    .actions-row :is(.stage-open-btn, .tool-btn, .open-link-btn) {
+      background: #202936; border-color: rgba(210,222,234,.18); box-shadow: none; color: var(--text-main);
+    }
+    .actions-row :is(.stage-open-btn, .tool-btn, .open-link-btn):hover { background: #293544; border-color: #ac93ef; }
+    .progress-section, .info-chip { border-radius: 9px; background: #111821; }
+    .progress-fill { background: #ac93ef; }
+    .side-card { border-top: 2px solid rgba(210,222,234,.25); }
+    .tabs-bar { background: transparent; border: 0; border-bottom: 1px solid var(--card-border); border-radius: 0; padding: 0 0 4px; }
+    .tabs-bar .tab-btn { border-radius: 7px; }
+    .tabs-bar .tab-btn.active { background: #2b3040; box-shadow: none; color: #f5efff; }
+    .track-item { border-radius: 9px; background: #1c2530; }
+    .remote-card { background: #111821; border-color: var(--card-border); border-radius: 11px; box-shadow: none; }
+    .remote-act-btn, .remote-act-btn.remote-transport { background: #202936; border-color: rgba(210,222,234,.17); box-shadow: none; }
+    .remote-act-btn.remote-play { background: #ac93ef; border-color: #ac93ef; color: #171221; box-shadow: none; }
+    .remote-act-btn.remote-play.active { background: #197d69; border-color: #43b99a; color: white; }
+    .remote-act-btn.active:not(.remote-play) { background: #343249; border-color: #ac93ef; box-shadow: none; }
+    .remote-primary-btn { background: #ac93ef; border-color: #ac93ef; color: #171221; box-shadow: none; }
+    :is(button, a, input, select):focus-visible { outline: 2px solid #c6b6ff; outline-offset: 3px; }
+    @media (max-width: 640px) {
+      .page-wrap { padding: 14px 13px 26px; }
+      .topbar { border-radius: 11px; }
+      .hero-card, .side-card { padding: 18px; }
+      .hero-top { text-align: left; gap: 18px; }
+      .hero-top .artwork-box { justify-self: center; width: min(100%, 330px); height: auto; aspect-ratio: 1; }
+      .badges-row { justify-content: flex-start; }
+      .chips-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ambient-art, .ambient-glow { transition: none; }
+    }
   </style>
 </head>
 <body>

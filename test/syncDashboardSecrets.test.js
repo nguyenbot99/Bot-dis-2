@@ -15,7 +15,7 @@ const harness = (existing, { listStatus = 0, bulkStatus = 0 } = {}) => {
 test('chỉ chuyển secret runtime còn thiếu, qua stdin và không log giá trị', () => {
  const h = harness(['BOT_TOKEN']);
  assert.equal(syncSecrets({ env, ...h }), 'synced');
- assert.deepEqual(Object.keys(JSON.parse(h.calls[1].input)), ['CLIENT_SECRET', 'SESSION_SECRET', 'NOW_PLAYING_PUSH_SECRET']);
+ assert.deepEqual(Object.keys(JSON.parse(h.calls[1].input)), ['CLIENT_SECRET', 'SESSION_SECRET']);
  const visible = JSON.stringify([h.logs, h.calls.map(c => c.args)]);
  assert.ok(!visible.includes('gia-tri-'));
 });

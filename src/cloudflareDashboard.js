@@ -1,15 +1,32 @@
 import { validateGuildSettings } from './guildSettings.js';
+import { resolvePushEndpoint } from './nowPlayingHub.js';
 
-// Botkeep chỉ cần kết nối outbound HTTPS: dùng cùng secret rõ ràng với Worker nhận Now Playing.
-export function resolveCloudflareDashboard(env = process.env) {
- const secret = String(env.NOW_PLAYING_PUSH_SECRET ?? '').trim();
+// Botkeep chỉ cần DISCORD_TOKEN: khóa băm một chiều từ token khớp với khóa Worker tự tính từ BOT_TOKEN.
+// Vẫn nhận NOW_PLAYING_PUSH_SECRET riêng khi không truyền token.
+export function resolveCloudflareDashboard(env = process.env, botToken = '') {
+ const { pushUrl, pushSecret } = resolvePushEndpoint(botToken ? { ...env, NOW_PLAYING_PUSH_SECRET: '' } : env, botToken);
+ const secret = String(pushSecret ?? '').trim();
  try {
-  const base = new URL(env.NOW_PLAYING_PUSH_URL);
+  const base = new URL(pushUrl);
   if (base.protocol !== 'https:' || !/^\/api\/now-playing\/?$/.test(base.pathname) || base.username || base.password || base.search || base.hash || secret.length < 24) return null;
   return { base: base.origin, secret };
  } catch { return null; }
 }
-export function createCloudflareGuildSettingsStore({ config, fetchImpl = fetch } = {}) {
+// ID bot nằm ở phần đầu token; dùng làm "người sửa" khi chuyển cài đặt cũ sang D1.
+export function botIdFromToken(token) {
+ const id = Buffer.from(String(token ?? '').split('.')[0], 'base64').toString('utf8');
+ return /^\d{17,22}$/.test(id) ? id : null;
+}
+// Chỉ 401 mới là lệch token; lỗi mạng tạm thời không được làm bot quay về cài đặt cũ.
+export async function cloudflareDashboardRejected({ config, probeId, fetchImpl = fetch }) {
+ try {
+  const res = await fetchImpl(`${config.base}/api/dashboard/bot/settings/${probeId}`, {
+   headers: { Authorization: `Bearer ${config.secret}` }, signal: AbortSignal.timeout(6000),
+  });
+  return res.status === 401;
+ } catch { return false; }
+}
+export function createCloudflareGuildSettingsStore({ config, fetchImpl = fetch, legacy = null, systemActor = null } = {}) {
  const cache = new Map();
  const validId = id => /^\d{17,22}$/.test(String(id));
  async function call(gid, init = {}) {
@@ -17,15 +34,19 @@ export function createCloudflareGuildSettingsStore({ config, fetchImpl = fetch }
    ...init, headers: { Authorization: `Bearer ${config.secret}`, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw new Error(`Cài đặt Cloudflare chưa sẵn sàng (${res.status}).`);
-  return (await res.json()).settings;
+  return res.json();
  }
+ const patchInit = (patch, actor) => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patch, actor }) });
  async function get(gid) {
   if (!validId(gid)) throw new Error('ID server không hợp lệ.');
   const hit = cache.get(gid);
   if (hit && Date.now() - hit.at < 3000) return { ...hit.value, previewChannels: [...hit.value.previewChannels] };
   // Hết TTL mà Worker lỗi thì báo lỗi (auto-preview fail-closed), tuyệt đối không áp dụng
   // danh sách kênh cũ vì quản trị viên có thể đã tắt kênh đó trên dashboard.
-  const value = await call(gid);
+  let { settings: value, configured } = await call(gid);
+  // Lần đầu dùng D1: mang theo danh sách kênh preview đang lưu trên bot, tránh tự nhiên mất cài đặt.
+  const old = configured === false && systemActor ? (legacy?.list(gid) ?? []) : [];
+  if (old.length) value = (await call(gid, patchInit({ previewChannels: old.slice(0, 30) }, systemActor))).settings;
   if (!Array.isArray(value?.previewChannels) || !Number.isInteger(value?.defaultVolume)) throw new Error('Cài đặt không hợp lệ.');
   cache.set(gid, { at: Date.now(), value });
   return { ...value, previewChannels: [...value.previewChannels] };
@@ -33,7 +54,7 @@ export function createCloudflareGuildSettingsStore({ config, fetchImpl = fetch }
  async function update(gid, patch, actor) {
   if (!validId(gid) || !validId(actor)) throw new Error('ID server hoặc người sửa không hợp lệ.');
   const valid = validateGuildSettings(patch);
-  const value = await call(gid, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patch: valid, actor }) });
+  const value = (await call(gid, patchInit(valid, actor))).settings;
   cache.set(gid, { at: Date.now(), value });
   return value;
  }

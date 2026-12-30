@@ -4,8 +4,9 @@
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+// Không chuyển NOW_PLAYING_PUSH_SECRET: đặt riêng ở Worker mà Botkeep chưa có sẽ làm web nhạc bị từ chối (401).
 export const WORKER = 'bot-dis-2';
-export const MIN_LENGTH = { CLIENT_SECRET: 8, SESSION_SECRET: 32, BOT_TOKEN: 30, NOW_PLAYING_PUSH_SECRET: 24 };
+export const MIN_LENGTH = { CLIENT_SECRET: 8, SESSION_SECRET: 32, BOT_TOKEN: 30 };
 
 const wrangler = (args, input) => spawnSync('npx', ['--yes', 'wrangler', ...args, '--name', WORKER], {
  input, encoding: 'utf8', timeout: 120_000, stdio: ['pipe', 'pipe', 'pipe'],

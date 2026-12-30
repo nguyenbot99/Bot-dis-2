@@ -10,7 +10,6 @@ export function dashboardSetupMissing(env = {}) {
  if (String(env.CLIENT_SECRET || '').length < 8) missing.push('CLIENT_SECRET');
  if (String(env.SESSION_SECRET || '').length < 32) missing.push('SESSION_SECRET');
  if (String(env.BOT_TOKEN || '').length < 30) missing.push('BOT_TOKEN');
- if (String(env.NOW_PLAYING_PUSH_SECRET || '').length < 24) missing.push('NOW_PLAYING_PUSH_SECRET');
  return missing;
 }
 const defaults = { previewChannels: [], defaultVolume: 100 };
@@ -79,13 +78,24 @@ async function payload(request, max = 8192) {
  if (text.length > max) throw Error('Dữ liệu quá dài.');
  return JSON.parse(text);
 }
-async function botAuthorized(request, env) {
- const expected = String(env.NOW_PLAYING_PUSH_SECRET || '');
- const actual = request.headers.get('authorization') || '';
- if (expected.length < 24 || actual.length !== expected.length + 7) return false;
+// Cùng công thức với resolvePushEndpoint() của bot: hai bên có chung Bot Token nên tự có chung khóa,
+// Botkeep không phải khai báo thêm biến nào ngoài DISCORD_TOKEN.
+export async function deriveBotSecret(botToken) {
+ const key = await crypto.subtle.importKey('raw', enc.encode('bot-dis-2-push-v1'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+ const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(botToken)));
+ return [...mac].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function sameBearer(actual, expected) {
  const a = enc.encode(actual), b = enc.encode(`Bearer ${expected}`);
+ if (a.length !== b.length) return false;
  let diff = 0; for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
  return diff === 0;
+}
+async function botAuthorized(request, env) {
+ const actual = request.headers.get('authorization') || '';
+ const token = String(env.BOT_TOKEN || '').trim(), explicit = String(env.NOW_PLAYING_PUSH_SECRET || '').trim();
+ if (token.length >= 30 && sameBearer(actual, await deriveBotSecret(token))) return true;
+ return explicit.length >= 24 && sameBearer(actual, explicit);
 }
 const limits = new Map();
 function limited(request, key, max) {
@@ -124,7 +134,10 @@ export async function handleDashboard(request, env) {
   if (path.startsWith('/api/dashboard/bot/')) {
    if (!db || !await botAuthorized(request, env)) return fail(401, 'Bot chưa được xác thực.');
    const match = path.match(/^\/api\/dashboard\/bot\/settings\/(\d{17,22})$/);
-   if (match && method === 'GET') return json({ settings: await settings(db, match[1]) });
+   if (match && method === 'GET') {
+    const row = await db.prepare('SELECT 1 AS found FROM guild_settings WHERE guild_id=?').bind(match[1]).first();
+    return json({ settings: await settings(db, match[1]), configured: Boolean(row) });
+   }
    if (match && method === 'PATCH') {
     const body = await payload(request);
     if (!ID.test(body.actor)) return fail(400, 'Người sửa không hợp lệ.');

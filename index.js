@@ -14,7 +14,7 @@ import { decorateBotReply } from './src/replyEmojis.js';
 import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import { createGuildSettingsStore } from './src/guildSettings.js';
-import { resolveCloudflareDashboard, createCloudflareGuildSettingsStore, pushCloudflareDashboardSnapshot } from './src/cloudflareDashboard.js';
+import { botIdFromToken, cloudflareDashboardRejected, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, pushCloudflareDashboardSnapshot } from './src/cloudflareDashboard.js';
 import { mountDashboard } from './src/dashboard.js';
 import { buildHealthPayload } from './src/health.js';
 import { describeYouTubeFailure } from './src/sourceErrorPolicy.js';
@@ -131,11 +131,16 @@ const previewAutoEnabled = process.env.PREVIEW_AUTO_ENABLED === '1';
 const onRender = process.env.RENDER === 'true';
 const tempPath = name => path.join(os.tmpdir(), `zi-light-${name}.json`);
 const legacyPreview = onRender ? createPreviewChannelStore({ primaryFile: tempPath('preview-channels'), backupFile: null }) : createPreviewChannelStore();
-const cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard() : null;
+const botId = botIdFromToken(DISCORD_TOKEN);
+let cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard(process.env, DISCORD_TOKEN) : null;
+if (cloudflareDashboard && botId && await cloudflareDashboardRejected({ config: cloudflareDashboard, probeId: botId })) {
+ console.warn('[dashboard] Worker từ chối bot: BOT_TOKEN trên Cloudflare không khớp DISCORD_TOKEN. Dashboard tắt, bot dùng cài đặt cũ.');
+ cloudflareDashboard = null;
+}
 let guildSettings;
 try {
  guildSettings = cloudflareDashboard
-  ? createCloudflareGuildSettingsStore({ config: cloudflareDashboard })
+  ? createCloudflareGuildSettingsStore({ config: cloudflareDashboard, legacy: legacyPreview, systemActor: botId })
   : await createGuildSettingsStore({ legacy: legacyPreview });
 } catch (e) {
  console.warn('[dashboard] Database chưa sẵn sàng, dashboard tắt; bot vẫn chạy:', e?.message);

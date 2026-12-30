@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canManage, dashboardSetupMissing, handleDashboard, openSession, sealSession, validateSettings } from '../cloudflare-worker/dashboard.js';
-import { resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
+import { botIdFromToken, cloudflareDashboardRejected, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
 
 const gid = '223456789012345678', uid = '323456789012345678';
 const secret = 'test-secret-long-enough-for-workers-123456789';
@@ -30,15 +30,15 @@ test('setting và phân quyền theo server; worker không áp CORS công khai c
  assert.equal(unauth.headers.get('access-control-allow-origin'), null);
  const noCookie = await handleDashboard(req('/dashboard/api/me'), env);
  assert.equal(noCookie.status, 401);
- const incomplete = { ...env, DASHBOARD_DB: undefined, NOW_PLAYING_PUSH_SECRET: 'sensitive-but-short' };
- assert.deepEqual(dashboardSetupMissing(incomplete), ['DASHBOARD_DB', 'NOW_PLAYING_PUSH_SECRET']);
+ const incomplete = { ...env, DASHBOARD_DB: undefined, BOT_TOKEN: 'sensitive-but-short' };
+ assert.deepEqual(dashboardSetupMissing(incomplete), ['DASHBOARD_DB', 'BOT_TOKEN']);
  const login = await handleDashboard(req('/dashboard/login'), incomplete);
  assert.equal(login.status, 302);
  assert.equal(login.headers.get('location'), '/dashboard?setup=1');
  const status = await handleDashboard(req('/dashboard/api/setup-status'), incomplete);
  const statusText = await status.text();
  assert.equal(status.status, 200);
- assert.deepEqual(JSON.parse(statusText), { ready: false, missing: ['DASHBOARD_DB', 'NOW_PLAYING_PUSH_SECRET'] });
+ assert.deepEqual(JSON.parse(statusText), { ready: false, missing: ['DASHBOARD_DB', 'BOT_TOKEN'] });
  assert.equal(statusText.includes('sensitive-but-short'), false);
  assert.equal(status.headers.get('access-control-allow-origin'), null);
  assert.deepEqual(await (await handleDashboard(req('/dashboard/api/setup-status'), env)).json(), { ready: true });
@@ -106,4 +106,34 @@ test('snapshot nhạc riêng guild không phát tán URL/tệp riêng, gửi m�
   assert.equal(JSON.parse(init.body).music[0].guildId, gid);
   return { ok: true };
  } });
+});
+
+test('Botkeep chỉ có DISCORD_TOKEN vẫn xác thực được với Worker; token khác bị 401', async () => {
+ const token = `${Buffer.from(gid).toString('base64')}.fake.token-for-test-only-1234567890`;
+ assert.equal(botIdFromToken(token), gid);
+ assert.equal(botIdFromToken('khong-phai-token'), null);
+ const db = { prepare: () => ({ bind() { return this; }, async first() { return null; } }) };
+ const env = { DASHBOARD_DB: db, BOT_TOKEN: ` ${token}\n` };
+ const fetchImpl = (url, init) => handleDashboard(new Request(url, init), env);
+ for (const extra of [{}, { NOW_PLAYING_PUSH_SECRET: 'short' }]) {
+  const config = resolveCloudflareDashboard(extra, token);
+  assert.equal(await cloudflareDashboardRejected({ config, probeId: gid, fetchImpl }), false);
+  assert.equal((await fetchImpl(`${config.base}/api/dashboard/bot/settings/${gid}`, { headers: { Authorization: `Bearer ${config.secret}` } })).status, 200);
+ }
+ const other = resolveCloudflareDashboard({}, token + 'x');
+ assert.equal(await cloudflareDashboardRejected({ config: other, probeId: gid, fetchImpl }), true);
+ assert.equal(await cloudflareDashboardRejected({ config: other, probeId: gid, fetchImpl: async () => { throw Error('mạng'); } }), false);
+ assert.equal(resolveCloudflareDashboard({ NOW_PLAYING_PUSH_URL: 'off' }, token), null);
+});
+
+test('chuyển kênh preview cũ sang D1 đúng một lần, không phục hồi kênh quản trị đã xóa', async () => {
+ let row = null, patches = 0;
+ const fetchImpl = async (_url, init) => {
+  if (init.method === 'PATCH') { patches++; const b = JSON.parse(init.body); assert.equal(b.actor, uid); row = { defaultVolume: 100, ...row, ...b.patch }; }
+  return Response.json({ settings: row ?? { previewChannels: [], defaultVolume: 100 }, configured: Boolean(row) });
+ };
+ const make = () => createCloudflareGuildSettingsStore({ config, fetchImpl, legacy: { list: () => [gid] }, systemActor: uid });
+ assert.deepEqual((await make().get(gid)).previewChannels, [gid]); assert.equal(patches, 1);
+ row = { previewChannels: [], defaultVolume: 100 };
+ assert.deepEqual((await make().get(gid)).previewChannels, []); assert.equal(patches, 1);
 });

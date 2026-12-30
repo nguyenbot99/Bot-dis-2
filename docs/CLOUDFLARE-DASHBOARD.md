@@ -1,5 +1,7 @@
 # Dashboard trên web Cloudflare hiện có (Botkeep + Worker + D1)
 
+> **Cập nhật:** không còn cần `NOW_PLAYING_PUSH_SECRET`. Worker tự tính khóa từ `BOT_TOKEN`, trùng với khóa bot tự tính từ `DISCORD_TOKEN`, nên Botkeep chỉ cần `DISCORD_TOKEN`. Hai token phải giống nhau. **Đừng thêm** `NOW_PLAYING_PUSH_SECRET` ở runtime của Worker nếu Botkeep chưa có cùng giá trị, vì web nhạc sẽ bị từ chối. Danh sách kênh preview cũ trên bot được chuyển sang D1 một lần khi server chưa có cài đặt D1. Các bước bên dưới nhắc tới mục này chỉ dành cho người muốn tự đặt khóa riêng.
+
 ## Nếu nút Đăng nhập báo "chưa cấu hình D1/OAuth/secret"
 
 Đây là **chưa hoàn thành bước kích hoạt trong tài khoản Cloudflare**, không phải lỗi điện thoại/Discord. Push GitHub **không tự tạo database, không nhập secret, không đăng ký OAuth redirect**, và không bảo đảm Worker tự deploy nếu chưa bật Git integration. Trang nghe nhạc `/` vẫn hoạt động. Không gửi token, client secret hoặc session secret qua chat; hãy tự nhập vào Settings của dịch vụ tương ứng.
@@ -39,4 +41,4 @@ Worker/D1 và web có thể luôn đáp ứng HTTP, nhưng **không thể tự d
 
 ## Secret nhập ở mục Build
 
-Cloudflare có hai danh sách biến: **Settings → Build** chỉ dùng lúc deploy, còn **Settings → Variables and Secrets** dùng khi Worker chạy. Khi deploy nhánh `main`, `scripts/sync-dashboard-secrets.js` chuyển bốn secret của dashboard từ Build sang runtime **nếu runtime còn thiếu**. Script không ghi đè secret runtime đã có và không in giá trị. Muốn đổi secret về sau, sửa ở danh sách runtime. `CLIENT_ID` là ID công khai nên khai báo trong `wrangler.json`.
+Cloudflare có hai danh sách biến: **Settings → Build** chỉ dùng lúc deploy, còn **Settings → Variables and Secrets** dùng khi Worker chạy. Khi deploy nhánh `main`, `scripts/sync-dashboard-secrets.js` chuyển `CLIENT_SECRET`, `SESSION_SECRET`, `BOT_TOKEN` từ Build sang runtime **nếu runtime còn thiếu**. Script không ghi đè secret runtime đã có và không in giá trị. Muốn đổi secret về sau, sửa ở danh sách runtime. `CLIENT_ID` là ID công khai nên khai báo trong `wrangler.json`.

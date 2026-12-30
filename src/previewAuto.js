@@ -20,7 +20,8 @@ export function getFixedPreviewUrl(raw) {
  let target;
  if (belongs(host, 'tiktok.com') || host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
   if (!/^\/(?:@[^/]+\/video\/\d+|[A-Za-z0-9_-]{7,})(?:\/)?$/i.test(p)) return null;
-  target = 'vxtiktok.com';
+  // vxtiktok đã ngừng phục vụ; fxTikTok (tnktok) hỗ trợ link video và link rút gọn.
+  target = 'tnktok.com';
  } else if (belongs(host, 'instagram.com')) {
   if (!/^\/(?:p|reel|reels)\/[A-Za-z0-9_-]{2,40}\/?$/i.test(p)) return null;
   target = 'www.ddinstagram.com';
@@ -130,7 +131,13 @@ export async function relayFixedPreview(message, plan, { wait = ms => new Promis
   for (let attempt = 0; attempt < 4; attempt++) {
    if (attempt) await wait(1800);
    const current = await channel.messages.fetch({ message: webhookMessage.id, force: true });
-   if (current.embeds?.length > 0) {
+   // TikTok phải có media thật: thẻ chỉ có chữ "Notice"/lỗi proxy không được
+   // xem là embed thành công, vì xóa tin gốc sẽ để lại một link hỏng.
+   const hasPlayableTikTok = current.embeds?.some(e => e?.type === 'video' || e?.type === 'image' || e?.video?.url || e?.image?.url);
+   const hasPreview = plan.fixed && new URL(plan.fixed).hostname === 'tnktok.com'
+    ? hasPlayableTikTok
+    : current.embeds?.length > 0;
+   if (hasPreview) {
     await message.delete();
     return 'replaced';
    }

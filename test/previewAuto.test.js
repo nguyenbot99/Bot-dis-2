@@ -23,7 +23,9 @@ test('lệnh previewconfig chỉ hiện cho Manage Guild và có action/channel 
 test('fixer chỉ đổi link bài đăng hợp lệ, bỏ tracker và không cho URL giả mạo/SSRF', () => {
  const pairs = [
   ['https://x.com/a/status/123456?utm=x', 'https://fxtwitter.com/a/status/123456'],
-  ['https://vt.tiktok.com/ZS123abc/?utm=x', 'https://vxtiktok.com/ZS123abc/'],
+  ['https://vt.tiktok.com/ZS123abc/?utm=x', 'https://tnktok.com/ZS123abc/'],
+  ['https://www.tiktok.com/@demo/video/7325911295549558048?is_copy_url=1', 'https://tnktok.com/@demo/video/7325911295549558048'],
+  ['https://vm.tiktok.com/ZMabc123/', 'https://tnktok.com/ZMabc123/'],
   ['https://www.instagram.com/reel/ABCd_9/?igsh=x', 'https://www.ddinstagram.com/reel/ABCd_9/'],
   ['https://www.facebook.com/watch/?v=123&secret=x', 'https://www.facecot.com/watch/?v=123'],
   ['https://www.reddit.com/r/a/comments/12abc/title/?utm=x', 'https://www.rxddit.com/r/a/comments/12abc/title/'],
@@ -91,6 +93,27 @@ test('webhook chỉ xóa gốc khi thấy embed thật và đã gửi thành cô
  assert.deepEqual(state().sent.allowedMentions, { parse: [] });
 });
 
+test('TikTok chỉ thay tin gốc khi embed có ảnh/video, không xóa nếu proxy trả Notice', async () => {
+ const message = messageFor('https://vt.tiktok.com/ZS123abc/');
+ for (const embeds of [
+  [{ type: 'rich', title: 'Notice', description: 'Due to a legal request, this service is no longer available.' }],
+  [{ type: 'rich', title: '❌ Video unavailable' }],
+ ]) {
+  const { msg, state } = fakeRelay({ embeds });
+  msg.content = message.content;
+  assert.equal(await relayFixedPreview(msg, planAutoPreview(msg), { wait: async () => {} }), 'kept_original');
+  assert.equal(state().removedOriginal, false);
+  assert.equal(state().removedWebhook, true);
+ }
+ for (const embeds of [[{ type: 'video' }], [{ type: 'rich', image: { url: 'https://example.org/image.png' } }]]) {
+  const { msg, state } = fakeRelay({ embeds });
+  msg.content = message.content;
+  assert.equal(await relayFixedPreview(msg, planAutoPreview(msg)), 'replaced');
+  assert.equal(state().removedOriginal, true);
+  assert.match(state().sent.content, /https:\/\/tnktok\.com\/ZS123abc\//);
+ }
+});
+
 test('thiếu quyền, gửi lỗi, không có embed, hoặc xóa gốc lỗi: giữ tin gốc', async () => {
  const denied = fakeRelay({ permissions: false });
  assert.equal(await relayFixedPreview(denied.msg, planAutoPreview(denied.msg)), 'missing_permissions');
@@ -109,4 +132,8 @@ test('/preview nếu thiếu tệp sẽ gửi một link fixer có thể tạo e
  assert.equal(payload.content, 'https://www.rxddit.com/r/a/comments/12abc/title/');
  assert.deepEqual(payload.embeds, []);
  assert.deepEqual(payload.allowedMentions, { parse: [] });
+ const tiktok = await resolveSocialPreview('https://vt.tiktok.com/ZS123abc/?utm=secret', {
+  fetchImpl: async () => { throw new Error('Dịch vụ TikWM không phản hồi'); },
+ });
+ assert.equal(buildSocialPreviewPayload(tiktok).content, 'https://tnktok.com/ZS123abc/');
 });

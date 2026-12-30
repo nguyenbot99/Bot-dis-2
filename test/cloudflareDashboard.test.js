@@ -143,6 +143,16 @@ test('Botkeep chỉ có DISCORD_TOKEN vẫn xác thực được với Worker; t
  assert.equal(resolveCloudflareDashboard({ NOW_PLAYING_PUSH_URL: 'off' }, token), null);
 });
 
+test('Worker trả 401 thì bot không lấy danh sách preview cũ trên đĩa để tự bật lại', async () => {
+ let legacyReads = 0;
+ const store = createCloudflareGuildSettingsStore({ config,
+  fetchImpl: async () => ({ ok: false, status: 401 }),
+  legacy: { list: () => { legacyReads++; return [gid]; } }, systemActor: uid });
+ await assert.rejects(store.get(gid), /401/);
+ await assert.rejects(store.update(gid, { previewChannels: [] }, uid), /401/);
+ assert.equal(legacyReads, 0);
+});
+
 test('chuyển kênh preview cũ sang D1 đúng một lần, không phục hồi kênh quản trị đã xóa', async () => {
  let row = null, patches = 0;
  const fetchImpl = async (_url, init) => {

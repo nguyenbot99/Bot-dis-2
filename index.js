@@ -132,12 +132,13 @@ const onRender = process.env.RENDER === 'true';
 const tempPath = name => path.join(os.tmpdir(), `zi-light-${name}.json`);
 const legacyPreview = onRender ? createPreviewChannelStore({ primaryFile: tempPath('preview-channels'), backupFile: null }) : createPreviewChannelStore();
 const botId = botIdFromToken(DISCORD_TOKEN);
-let cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard(process.env, DISCORD_TOKEN) : null;
+const cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard(process.env, DISCORD_TOKEN) : null;
 if (cloudflareDashboard && botId && await cloudflareDashboardRejected({ config: cloudflareDashboard, probeId: botId })) {
- console.warn('[dashboard] Worker từ chối xác thực bot (HTTP 401); kiểm tra phiên bản Botkeep và cặp token Botkeep/Worker. Dashboard tạm tắt, bot dùng cài đặt cũ.');
- cloudflareDashboard = null;
+ // Vẫn dùng kho Cloudflare để mọi yêu cầu đọc/lưu fail-closed khi bị 401; không lấy
+ // danh sách kênh preview cũ trên Botkeep rồi âm thầm bật tự sửa link trở lại.
+ console.warn('[dashboard] Worker từ chối xác thực bot (HTTP 401); auto-preview tạm dừng, sẽ tự thử đồng bộ lại. Kiểm tra phiên bản Botkeep và cặp token Botkeep/Worker.');
 }
-if (!cloudflareDashboard) console.warn('[dashboard] Chưa bật đồng bộ Cloudflare (kiểm tra DATABASE_URL, NOW_PLAYING_PUSH_URL hoặc xác thực Worker; không gửi giá trị biến).');
+if (!cloudflareDashboard) console.warn('[dashboard] Chưa bật đồng bộ Cloudflare (kiểm tra DATABASE_URL hoặc NOW_PLAYING_PUSH_URL; không gửi giá trị biến).');
 let guildSettings;
 try {
  guildSettings = cloudflareDashboard

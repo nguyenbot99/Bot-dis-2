@@ -8,7 +8,7 @@ Bot Discord Music bằng JavaScript ESM, discord.js v14 và ZiPlayer. Thiết k�
 - discord.js 14.27.0, ziplayer 1.0.4, @discordjs/voice 0.19.2; toàn bộ dependency trực tiếp ghim phiên bản trong package.json, dependency bắc cầu cố định qua package-lock.json.
 - Không hỗ trợ Node 18/20 trong cấu hình này: dependency voice hiện tại đòi Node >=22.12.0. Không dùng `--force` để bỏ qua engines.
 - Plugin nguồn là `@ziplayer/plugin`, cần cài riêng ngoài `ziplayer`.
-- `opusscript` dễ cài nhưng tốn CPU hơn native Opus. Không cài đồng thời nhiều encoder khi chưa đo. ffmpeg-static tải binary trong quá trình npm ci, host phải cho phép tải.
+- `opusscript` dễ cài nhưng tốn CPU hơn native Opus. Không cài đồng thời nhiều encoder khi chưa đo. `ffmpeg-static` tải binary trong quá trình `npm ci`; `package.json` chỉ cho phép install script của đúng `ffmpeg-static@5.3.0` để npm mới trên Botkeep không bỏ qua bước này. Nếu log vẫn báo chưa được phép, kiểm tra Botkeep đã deploy **code mới** chứ không chỉ Restart bản cũ.
 
 Tham khảo upstream đã đối chiếu khi xây dựng:
 https://github.com/ZiProject/ZiPlayer/tree/main

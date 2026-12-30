@@ -192,7 +192,7 @@
 
     @media (max-width: 900px) {
       .main-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .topbar {
         border-radius: 20px;
@@ -227,11 +227,30 @@
     @media (max-width: 640px) {
       .hero-card {
         padding: 20px;
+        min-width: 0;
       }
       .hero-top {
-        grid-template-columns: 1fr;
-        justify-items: center;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: stretch;
         text-align: center;
+        min-width: 0;
+      }
+      .hero-top .artwork-box {
+        justify-self: center;
+      }
+      .hero-top .track-meta {
+        width: 100%;
+        max-width: 100%;
+      }
+      .side-card {
+        min-width: 0;
+      }
+      .tabs-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .tab-btn {
+        min-width: 0;
       }
     }
 
@@ -1716,10 +1735,19 @@
     .resync-btn { min-height: 30px; border-color: rgba(103,232,249,.34); color: #cffafe; }
     .mute-icon-btn { min-width: 36px; min-height: 36px; border-radius: 10px; background: rgba(139,92,246,.12); }
     .mute-icon-btn:hover { background: rgba(139,92,246,.26); }
+    @media (max-width: 640px) {
+      .hero-top .track-author {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+        line-height: 1.45;
+      }
+    }
     @media (max-width: 480px) {
       .actions-row { justify-content: flex-start; }
-      .actions-row .listen-btn { flex: 1 1 100%; justify-content: center; }
-      .actions-row :is(.stage-open-btn, .tool-btn) { flex: 1 1 auto; justify-content: center; }
+      .actions-row :is(.listen-btn, .stage-open-btn, .open-link-btn) { flex: 1 1 100%; justify-content: center; }
+      .actions-row .tool-btn { flex: 1 1 calc(50% - 5px); min-width: 0; justify-content: center; }
       .remote-btn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .remote-input-row { flex-wrap: wrap; }
       .remote-input-row .remote-input { flex: 1 1 130px; }

@@ -12,6 +12,11 @@ async function api(url, options = {}) {
  return data;
 }
 function currentGuild() { return select.value; }
+function matchesSettings(actual, expected) {
+ return Number(actual?.defaultVolume) === expected.defaultVolume &&
+  Array.isArray(actual?.previewChannels) && actual.previewChannels.length === expected.previewChannels.length &&
+  expected.previewChannels.every(id => actual.previewChannels.includes(id));
+}
 function intro() {
  content.replaceChildren();
  const box = card('Đăng nhập để bắt đầu');
@@ -48,11 +53,12 @@ async function loadOverview() {
  if (d.supportUrl) { const support = el('a', 'ghost', 'Hỗ trợ ↗'); support.href = d.supportUrl; support.target = '_blank'; support.rel = 'noopener noreferrer'; actions.append(support); }
  info.append(actions); content.replaceChildren(grid, info);
 }
-async function loadSettings() {
+async function loadSettings({ loaded = null, feedback = '' } = {}) {
  const guild = currentGuild(); if (!guild) { content.replaceChildren(card('Bạn chưa có server nào có thể quản lý.')); return; }
- const data = await api(`/guilds/${encodeURIComponent(guild)}/settings`);
- const form = card('Cài đặt server');
- form.append(el('p', '', 'Chỉ hiển thị các setting có tác dụng thật trên bot. Dữ liệu lưu trong cơ sở dữ liệu và có lịch sử chỉnh sửa.'));
+ const data = loaded ?? await api(`/guilds/${encodeURIComponent(guild)}/settings`);
+ // Phải là form thật: nút type=submit trong <article> không phát sự kiện submit.
+ const form = el('form', 'card');
+ form.append(el('h2', '', 'Cài đặt server'), el('p', '', 'Chỉ hiển thị các setting có tác dụng thật trên bot. Dữ liệu lưu trong cơ sở dữ liệu và có lịch sử chỉnh sửa.'));
  for (const field of data.fields) {
   const wrap = el('section', 'setting'); wrap.append(el('div', 'setting-head', field.label), el('div', 'hint', field.description));
   if (field.type === 'channels') {
@@ -67,15 +73,24 @@ async function loadSettings() {
   }
   form.append(wrap);
  }
- const action = el('div', 'actions'), save = el('button', 'primary', 'Lưu cài đặt'); save.type = 'submit'; action.append(save, el('span', 'hint', 'Thay đổi kênh áp dụng sau tối đa vài giây; âm lượng mặc định áp dụng cho phiên nhạc mới.')); form.append(action);
+ const action = el('div', 'actions'), save = el('button', 'primary', 'Lưu cài đặt');
+ const saveStatus = el('span', 'save-status', feedback); saveStatus.setAttribute('role', 'status'); saveStatus.setAttribute('aria-live', 'polite');
+ save.type = 'submit'; action.append(save, saveStatus, el('span', 'hint', 'Thay đổi kênh áp dụng sau tối đa vài giây; âm lượng mặc định áp dụng cho phiên nhạc mới.')); form.append(action);
  form.addEventListener('submit', async event => {
-  event.preventDefault(); save.disabled = true; toast('');
+  event.preventDefault(); save.disabled = true; save.textContent = 'Đang lưu…'; toast('');
+  saveStatus.className = 'save-status pending'; saveStatus.textContent = 'Đang lưu cài đặt…';
+  let submitted = false;
   try {
    const patch = { previewChannels: [...form.querySelectorAll('input[name="previewChannels"]:checked')].map(x => x.value), defaultVolume: Number($('defaultVolume').value) };
-   await api(`/guilds/${encodeURIComponent(guild)}/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf }, body: JSON.stringify(patch) });
-   toast('Đã lưu cài đặt vào database. Bot sẽ đọc thay đổi sau tối đa 3 giây.');
-   await loadSettings();
-  } catch (e) { toast(e.message, true); } finally { save.disabled = false; }
+   const saved = await api(`/guilds/${encodeURIComponent(guild)}/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf }, body: JSON.stringify(patch) });
+   submitted = true;
+   const confirmed = await api(`/guilds/${encodeURIComponent(guild)}/settings`);
+   if (!matchesSettings(saved.settings, patch) || !matchesSettings(confirmed.settings, patch)) throw new Error('Chưa xác nhận được dữ liệu đã lưu.');
+   await loadSettings({ loaded: confirmed, feedback: '✓ Đã lưu và xác nhận trong database.' });
+  } catch (e) {
+   const message = submitted ? 'Đã gửi yêu cầu lưu nhưng chưa xác nhận được. Tải lại trang để kiểm tra.' : e.message;
+   saveStatus.textContent = message; saveStatus.className = 'save-status error'; toast(message, true);
+  } finally { save.disabled = false; save.textContent = 'Lưu cài đặt'; }
  });
  const audit = card('Lịch sử thay đổi');
  if (!data.audit.length) audit.append(el('p', '', 'Chưa có bản ghi.'));

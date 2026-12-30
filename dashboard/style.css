@@ -85,3 +85,12 @@ select:focus-visible, input:focus-visible, .nav:focus-visible, .primary:focus-vi
   .nav { background: #171f29; border-color: var(--border); }
   .nav.active { background: rgba(172,147,239,.13); border-color: rgba(172,147,239,.38); }
 }
+/* Phản hồi lưu nằm ngay dưới tay người bấm, kể cả khi trang dài trên điện thoại. */
+.save-status { font-size: 13px; font-weight: 700; color: #75d7ae; line-height: 1.4; }
+.save-status:empty { display: none; }
+.save-status.pending { color: #cbb7ff; }
+.save-status.error { color: #ffc0c8; }
+@media (max-width: 600px) {
+  .setting .actions { align-items: flex-start; }
+  .save-status { flex: 1 1 100%; }
+}

@@ -137,7 +137,14 @@ export async function handleDashboard(request, env) {
   if (path === '/dashboard' || path === '/dashboard/') return security(await asset('index.html', 'text/html; charset=utf-8'));
   if (path === '/dashboard/style.css') return security(await asset('style.css', 'text/css; charset=utf-8'));
   if (path === '/dashboard/app.js') return security(await asset('app.js', 'text/javascript; charset=utf-8'));
-  if (!enabled) return security(fail(503, 'Dashboard chưa cấu hình Cloudflare D1/OAuth/secret.'));
+  if (!enabled) {
+   // Điều hướng người mở trang về giao diện hướng dẫn thay vì in JSON kỹ thuật
+   // trong trình duyệt. API vẫn trả 503 để không giả vờ OAuth đã sẵn sàng.
+   if (path === '/dashboard/login' && method === 'GET') {
+    return security(new Response(null, { status: 302, headers: { Location: '/dashboard?setup=1' } }));
+   }
+   return security(fail(503, 'Dashboard chưa cấu hình Cloudflare D1/OAuth/secret.'));
+  }
   const redirect = `${originOf(request)}/dashboard/callback`;
   if (path === '/dashboard/login' && method === 'GET') {
    if (limited(request, 'login', 10)) return security(fail(429, 'Thử lại sau một phút.'));

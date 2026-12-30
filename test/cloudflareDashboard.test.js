@@ -30,6 +30,13 @@ test('setting và phân quyền theo server; worker không áp CORS công khai c
  assert.equal(unauth.headers.get('access-control-allow-origin'), null);
  const noCookie = await handleDashboard(req('/dashboard/api/me'), env);
  assert.equal(noCookie.status, 401);
+ const incomplete = { ...env, DASHBOARD_DB: undefined };
+ const login = await handleDashboard(req('/dashboard/login'), incomplete);
+ assert.equal(login.status, 302);
+ assert.equal(login.headers.get('location'), '/dashboard?setup=1');
+ const api = await handleDashboard(req('/dashboard/api/me'), incomplete);
+ assert.equal(api.status, 503);
+ assert.equal(api.headers.get('access-control-allow-origin'), null);
 });
 
 test('Worker lọc guild theo OAuth + heartbeat, chặn truy cập chéo và CSRF', async () => {

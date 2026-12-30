@@ -1,5 +1,14 @@
 # Dashboard trên web Cloudflare hiện có (Botkeep + Worker + D1)
 
+## Nếu nút Đăng nhập báo "chưa cấu hình D1/OAuth/secret"
+
+Đây là **chưa hoàn thành bước kích hoạt trong tài khoản Cloudflare**, không phải lỗi điện thoại/Discord. Push GitHub **không tự tạo database, không nhập secret, không đăng ký OAuth redirect**, và không bảo đảm Worker tự deploy nếu chưa bật Git integration. Trang nghe nhạc `/` vẫn hoạt động. Không gửi token, client secret hoặc session secret qua chat; hãy tự nhập vào Settings của dịch vụ tương ứng.
+
+1. Cloudflare → **Workers & Pages → D1 SQL Database**: tạo database. Chạy nội dung `cloudflare-worker/001_dashboard.sql` trong Console/SQL editor của database đó (hoặc dùng Wrangler như hướng dẫn dưới). Vào **Workers & Pages → Worker đang phục vụ website → Bindings → Add binding → D1 database**, chọn database vừa tạo và đặt **Variable name = `DASHBOARD_DB`**. Nếu deploy qua Wrangler, thêm chính `database_id` do Cloudflare cấp vào `wrangler.json` như ví dụ bên dưới để lần deploy tiếp theo vẫn giữ binding.
+2. Worker đó → **Settings → Variables and Secrets**: nhập `CLIENT_ID` (Discord Application ID), `CLIENT_SECRET` (Discord OAuth client secret), `BOT_TOKEN` (cùng bot token trên Botkeep), `SESSION_SECRET` (chuỗi bí mật ngẫu nhiên ≥32 ký tự), `NOW_PLAYING_PUSH_SECRET` (chuỗi bí mật ≥24 ký tự, giống Botkeep). Tạo cả năm giá trị; **không dán chúng vào repo/ảnh chụp màn hình**. Nếu Worker đã có `NOW_PLAYING_PUSH_SECRET` dài ≥24 ký tự, giữ nguyên để không làm gián đoạn nhạc/PIN.
+3. Discord Developer Portal → ứng dụng bot → **OAuth2 → Redirects**: thêm chính xác `https://<địa-chỉ-Worker-thật>/dashboard/callback` (copy địa chỉ từ thanh URL, bỏ mọi path sau tên miền). Nếu dùng custom domain, phải thêm redirect riêng cho domain đó.
+4. Botkeep → Environment: `NOW_PLAYING_PUSH_URL=https://<địa-chỉ-Worker-thật>/api/now-playing` và `NOW_PLAYING_PUSH_SECRET` bằng đúng giá trị ở Worker; restart bot. **Không cần Render**. Sau khi Worker đã deploy code mới, mở `/dashboard` và thử đăng nhập. Nếu đăng nhập được nhưng không thấy server, kiểm tra bot online và hai biến Botkeep này.
+
 ## Giả định/kiến trúc
 
 - Bot tiếp tục chạy trên Botkeep với `node index.js`; **không cần Render/PORT** để dùng dashboard Cloudflare. Trang nghe nhạc `/` trên Worker giữ nguyên ngoài một link `⚙ Dashboard` ở thanh trên; `/dashboard` là giao diện riêng, trên CÙNG origin. Worker vốn phục vụ `/` bằng HTML từ GitHub `web/index.html`; giao diện dashboard được tải tương tự từ `dashboard/` sau khi push GitHub.

@@ -18,6 +18,16 @@ function intro() {
  box.append(el('p', '', 'Dùng tài khoản Discord có quyền Quản lý server. Dashboard chỉ hiển thị những server có bot.'));
  const link = el('a', 'primary', 'Đăng nhập với Discord ↗'); link.href = '/dashboard/login'; box.append(link); content.append(box);
 }
+function setupRequired() {
+ content.replaceChildren(); toast('');
+ const box = card('Dashboard chưa được kích hoạt');
+ box.append(el('p', '', 'Web nghe nhạc vẫn hoạt động. Đăng nhập chỉ dùng được sau khi chủ bot gắn cơ sở dữ liệu D1 và cấu hình Discord OAuth/khóa bảo mật trong Cloudflare. Không cần Render.'));
+ const guide = el('a', 'primary', 'Xem hướng dẫn kích hoạt ↗');
+ guide.href = 'https://github.com/nguyenbot99/Bot-dis-2/blob/main/docs/CLOUDFLARE-DASHBOARD.md';
+ guide.target = '_blank'; guide.rel = 'noopener noreferrer';
+ const home = el('a', 'ghost', 'Về trang nghe nhạc'); home.href = '/';
+ const actions = el('div', 'actions'); actions.append(guide, home); box.append(actions); content.append(box);
+}
 async function loadOverview() {
  const d = await api('/overview');
  const grid = el('div', 'grid');
@@ -35,7 +45,7 @@ async function loadSettings() {
  const guild = currentGuild(); if (!guild) { content.replaceChildren(card('Bạn chưa có server nào có thể quản lý.')); return; }
  const data = await api(`/guilds/${encodeURIComponent(guild)}/settings`);
  const form = card('Cài đặt server');
- form.append(el('p', '', 'Chỉ hiển thị các setting có tác dụng thật trên bot. Dữ liệu lưu PostgreSQL và có lịch sử chỉnh sửa.'));
+ form.append(el('p', '', 'Chỉ hiển thị các setting có tác dụng thật trên bot. Dữ liệu lưu trong cơ sở dữ liệu và có lịch sử chỉnh sửa.'));
  for (const field of data.fields) {
   const wrap = el('section', 'setting'); wrap.append(el('div', 'setting-head', field.label), el('div', 'hint', field.description));
   if (field.type === 'channels') {
@@ -108,5 +118,8 @@ $('logout').addEventListener('click', async () => {
   me = await api('/me'); $('userTag').textContent = 'ID ' + me.id; $('logout').hidden = false;
   select.replaceChildren(); for (const guild of me.guilds) { const opt = el('option', '', guild.name); opt.value = guild.id; select.append(opt); }
   select.disabled = !me.guilds.length; await render();
- } catch (e) { intro(); if (!/Phiên đăng nhập/.test(e.message)) toast(e.message, true); }
+ } catch (e) {
+  if (/Dashboard chưa cấu hình/.test(e.message) || new URLSearchParams(location.search).has('setup')) setupRequired();
+  else { intro(); if (!/Phiên đăng nhập/.test(e.message)) toast(e.message, true); }
+ }
 })();

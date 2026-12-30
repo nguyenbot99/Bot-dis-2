@@ -4,6 +4,12 @@
   "compatibility_date": "2025-10-01",
   "workers_dev": true,
   "keep_vars": true,
+  "build": {
+    "command": "node scripts/sync-dashboard-secrets.js || exit 0"
+  },
+  "vars": {
+    "CLIENT_ID": "1505087846799900702"
+  },
   "d1_databases": [
     {
       "binding": "DASHBOARD_DB",

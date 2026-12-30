@@ -36,3 +36,7 @@
 ## Giới hạn
 
 Worker/D1 và web có thể luôn đáp ứng HTTP, nhưng **không thể tự duy trì voice** khi Botkeep bị ngừng. Đồng bộ nhạc dashboard trễ tối đa khoảng 15 giây; dữ liệu cũ mất hiệu lực sau 45 giây. D1/Workers Free có quota; cần đối chiếu trang giá Cloudflare khi deploy. Không đưa OAuth client secret, bot token, PIN, hay session vào log, Git hoặc URL.
+
+## Secret nhập ở mục Build
+
+Cloudflare có hai danh sách biến: **Settings → Build** chỉ dùng lúc deploy, còn **Settings → Variables and Secrets** dùng khi Worker chạy. Khi deploy nhánh `main`, `scripts/sync-dashboard-secrets.js` chuyển bốn secret của dashboard từ Build sang runtime **nếu runtime còn thiếu**. Script không ghi đè secret runtime đã có và không in giá trị. Muốn đổi secret về sau, sửa ở danh sách runtime. `CLIENT_ID` là ID công khai nên khai báo trong `wrangler.json`.

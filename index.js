@@ -14,7 +14,7 @@ import { decorateBotReply } from './src/replyEmojis.js';
 import { applyBotGuildNameStyle } from './src/botNameStyle.js';
 import { resolveSocialPreview, downloadPreviewMedia, buildSocialPreviewPayload } from './src/socialPreview.js';
 import { createGuildSettingsStore } from './src/guildSettings.js';
-import { botIdFromToken, cloudflareDashboardRejected, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, pushCloudflareDashboardSnapshot } from './src/cloudflareDashboard.js';
+import { botIdFromToken, cloudflareDashboardRejected, dashboardPushFailureLabel, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, pushCloudflareDashboardSnapshot } from './src/cloudflareDashboard.js';
 import { mountDashboard } from './src/dashboard.js';
 import { buildHealthPayload } from './src/health.js';
 import { describeYouTubeFailure } from './src/sourceErrorPolicy.js';
@@ -134,9 +134,10 @@ const legacyPreview = onRender ? createPreviewChannelStore({ primaryFile: tempPa
 const botId = botIdFromToken(DISCORD_TOKEN);
 let cloudflareDashboard = !process.env.DATABASE_URL ? resolveCloudflareDashboard(process.env, DISCORD_TOKEN) : null;
 if (cloudflareDashboard && botId && await cloudflareDashboardRejected({ config: cloudflareDashboard, probeId: botId })) {
- console.warn('[dashboard] Worker từ chối bot: BOT_TOKEN trên Cloudflare không khớp DISCORD_TOKEN. Dashboard tắt, bot dùng cài đặt cũ.');
+ console.warn('[dashboard] Worker từ chối xác thực bot (HTTP 401); kiểm tra phiên bản Botkeep và cặp token Botkeep/Worker. Dashboard tạm tắt, bot dùng cài đặt cũ.');
  cloudflareDashboard = null;
 }
+if (!cloudflareDashboard) console.warn('[dashboard] Chưa bật đồng bộ Cloudflare (kiểm tra DATABASE_URL, NOW_PLAYING_PUSH_URL hoặc xác thực Worker; không gửi giá trị biến).');
 let guildSettings;
 try {
  guildSettings = cloudflareDashboard
@@ -456,15 +457,26 @@ const nowPlayingHub = createNowPlayingHub({
 });
 
 // Khi Botkeep không mở web, bot vẫn gửi trạng thái riêng từng server và đọc setting qua Worker.
-let cloudflareSyncBusy = false;
+let cloudflareSyncBusy = false, dashboardSynced = false, lastDashboardWarningAt = 0;
 async function syncCloudflareDashboard() {
  if (!cloudflareDashboard || !client.isReady() || cloudflareSyncBusy) return;
  cloudflareSyncBusy = true;
- try { await pushCloudflareDashboardSnapshot({ config: cloudflareDashboard, client, manager, commandCount: commands.length }); }
- catch { /* Không đưa secret/URL/token vào log; lần tiếp theo sẽ đồng bộ lại. */ }
- finally { cloudflareSyncBusy = false; }
+ try {
+  await pushCloudflareDashboardSnapshot({ config: cloudflareDashboard, client, manager, commandCount: commands.length });
+  if (!dashboardSynced) console.log('[dashboard] ✅ Đã đồng bộ trạng thái bot lên Worker.');
+  dashboardSynced = true;
+ } catch (error) {
+  const now = Date.now();
+  // Chỉ ghi mã HTTP/mô tả cố định, tối đa mỗi phút một lần; không in URL, body hoặc secret.
+  if (!lastDashboardWarningAt || now - lastDashboardWarningAt >= 60000) {
+   console.warn(`[dashboard] ⚠️ ${dashboardPushFailureLabel(error)}`);
+   lastDashboardWarningAt = now;
+  }
+  dashboardSynced = false;
+ } finally { cloudflareSyncBusy = false; }
 }
 if (cloudflareDashboard) {
+ console.log('[dashboard] Đang chờ bot kết nối Discord để đồng bộ Worker.');
  const dashboardTimer = setInterval(() => { void syncCloudflareDashboard(); }, 15000);
  dashboardTimer.unref?.();
  client.on(Events.ClientReady, () => { void syncCloudflareDashboard(); });

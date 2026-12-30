@@ -78,5 +78,19 @@ export async function pushCloudflareDashboardSnapshot({ config, client, manager,
   method: 'POST', headers: { Authorization: `Bearer ${config.secret}`, 'Content-Type': 'application/json' },
   body, signal: AbortSignal.timeout(7000),
  });
- if (!res.ok) throw new Error(`Cloudflare dashboard chưa nhận trạng thái (${res.status}).`);
+ if (!res.ok) {
+  const error = new Error('Cloudflare dashboard chưa nhận trạng thái.');
+  error.status = Number(res.status);
+  throw error;
+ }
+}
+
+// Chỉ ghi mã HTTP hoặc mô tả cố định; tuyệt đối không đưa URL, response body hay secret vào log Botkeep.
+export function dashboardPushFailureLabel(error) {
+ const code = error?.status;
+ if (code === 401) return 'Worker từ chối xác thực bot (HTTP 401); kiểm tra phiên bản bot và cặp token trên Botkeep/Worker.';
+ if (code === 404) return 'Worker chưa có API đồng bộ dashboard (HTTP 404); kiểm tra phiên bản deploy Worker.';
+ if (code === 503) return 'Worker chưa sẵn sàng nhận dashboard (HTTP 503); kiểm tra D1/cấu hình runtime.';
+ if (Number.isInteger(code) && code >= 400 && code <= 599) return `Worker trả HTTP ${code}.`;
+ return 'Không kết nối được Worker; sẽ tự thử lại.';
 }

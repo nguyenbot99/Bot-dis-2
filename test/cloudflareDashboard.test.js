@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canManage, dashboardSetupMissing, handleDashboard, openSession, sealSession, validateSettings } from '../cloudflare-worker/dashboard.js';
-import { botIdFromToken, cloudflareDashboardRejected, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
+import { botIdFromToken, cloudflareDashboardRejected, dashboardPushFailureLabel, resolveCloudflareDashboard, createCloudflareGuildSettingsStore, cloudflareMusicSnapshot, pushCloudflareDashboardSnapshot } from '../src/cloudflareDashboard.js';
 
 const gid = '223456789012345678', uid = '323456789012345678';
 const secret = 'test-secret-long-enough-for-workers-123456789';
@@ -106,6 +106,23 @@ test('snapshot nhạc riêng guild không phát tán URL/tệp riêng, gửi m�
   assert.equal(JSON.parse(init.body).music[0].guildId, gid);
   return { ok: true };
  } });
+});
+
+test('lỗi gửi dashboard có mã HTTP an toàn, không lộ phản hồi, URL hoặc secret vào log', async () => {
+ const privateText = 'https://private.example/?token=secret-should-not-appear';
+ for (const code of [401, 404, 503, 429]) {
+  await assert.rejects(
+   pushCloudflareDashboardSnapshot({ config, client: { guilds: { cache: new Map() } }, manager: { getAll: () => [] }, commandCount: 0,
+    fetchImpl: async () => ({ ok: false, status: code, text: async () => privateText }) }),
+   error => {
+    assert.equal(error.status, code);
+    assert.equal(dashboardPushFailureLabel(error).includes(privateText), false);
+    assert.match(dashboardPushFailureLabel(error), new RegExp(String(code)));
+    return true;
+   },
+  );
+ }
+ assert.equal(dashboardPushFailureLabel(new Error(privateText)).includes(privateText), false);
 });
 
 test('Botkeep chỉ có DISCORD_TOKEN vẫn xác thực được với Worker; token khác bị 401', async () => {
